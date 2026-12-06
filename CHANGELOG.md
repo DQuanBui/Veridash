@@ -3,6 +3,14 @@
 Notable changes to Veridash. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **Files that are not saved as UTF-8 read correctly.** A plain CSV from Excel on Windows keeps its curly
+  quotes, dashes and euro signs (they became invisible control characters), and Excel's Unicode Text
+  (UTF-16) opens instead of loading as one garbled column. A UTF-8 file with a byte-order mark no longer
+  shows a technical note.
+
 ## [1.7.0] - 2026-11-14
 
 ### Added

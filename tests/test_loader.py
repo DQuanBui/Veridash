@@ -41,11 +41,53 @@ def test_utf8_bom_is_handled():
     assert lf.encoding == "utf-8-sig"
 
 
-def test_latin1_fallback():
+def test_utf8_bom_needs_no_note():
+    lf = load_file("﻿city,n\nHà Nội,1\n".encode(), "bom.csv")
+    assert lf.notes == []
+
+
+def test_western_european_fallback():
     data = "name,amount\nCafé,10\nNiño,12\n".encode("latin-1")
     lf = load_file(data, "latin.csv")
-    assert lf.encoding == "latin-1"
+    assert lf.encoding == "cp1252"
     assert lf.df["name"].tolist() == ["Café", "Niño"]
+    assert "not saved as UTF-8" in lf.notes[0]
+
+
+def test_windows_1252_punctuation_is_kept():
+    """Curly quotes, dashes and the euro sign are control characters in Latin-1."""
+    data = "name,price\n“Café” – large,€5\nZoë’s,€6\n".encode("cp1252")
+    lf = load_file(data, "windows.csv")
+    assert lf.encoding == "cp1252"
+    assert lf.df["name"].tolist() == ["“Café” – large", "Zoë’s"]
+    assert lf.df["price"].tolist() == ["€5", "€6"]
+
+
+def test_latin1_is_the_last_resort():
+    """0x81 is not defined in Windows-1252, so only Latin-1 can read it."""
+    lf = load_file(b"name,n\nCaf\xe9\x81,1\n", "odd.csv")
+    assert lf.encoding == "latin-1"
+    assert lf.df["name"].iloc[0].startswith("Café")
+
+
+@pytest.mark.parametrize(
+    ("codec", "mark"),
+    [("utf-16", b""), ("utf-16-le", b""), ("utf-16-be", b""), ("utf-16-be", b"\xfe\xff"), ("utf-32", b"")],
+)
+def test_utf16_and_utf32_are_read(codec, mark):
+    """Excel's Unicode Text export is UTF-16 with tabs; some tools leave out the byte-order mark."""
+    text = "name\tprice\n" + "".join(f"Café {i}\t{i}\n" for i in range(20))
+    data = mark + text.encode(codec)
+    lf = load_file(data, "unicode.csv")
+    assert list(lf.df.columns) == ["name", "price"]
+    assert lf.df["name"].iloc[0] == "Café 0"
+    assert lf.df["price"].sum() == sum(range(20))
+    assert lf.delimiter == "\t"
+
+
+def test_broken_utf16_gets_a_clear_error():
+    with pytest.raises(LoadError, match="CSV UTF-8"):
+        load_file(b"\xff\xfe" + "a,b\n1,2\n".encode("utf-16-le") + b"\x00\xd8", "bad.csv")
 
 
 def test_reads_xlsx_and_lists_sheets():

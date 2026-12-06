@@ -17,7 +17,23 @@ import pandas as pd
 
 from core.settings import MAX_COLUMNS, MAX_FILE_MB, MAX_ROWS
 
-ENCODINGS = ("utf-8", "utf-8-sig", "latin-1")
+# Byte-order marks, longest first: the UTF-32 marks start with the UTF-16 ones.
+BOMS = (
+    (b"\xff\xfe\x00\x00", "utf-32"),
+    (b"\x00\x00\xfe\xff", "utf-32"),
+    (b"\xef\xbb\xbf", "utf-8-sig"),
+    (b"\xff\xfe", "utf-16"),
+    (b"\xfe\xff", "utf-16"),
+)
+# Tried in order when a file has no byte-order mark and is not UTF-8. Windows-1252 is what Excel
+# writes for a plain "CSV" on Western systems; Latin-1 accepts every byte, so it always succeeds.
+FALLBACK_ENCODINGS = ("cp1252", "latin-1")
+ENCODING_LABELS = {
+    "utf-16": "UTF-16 (Excel's Unicode Text)",
+    "utf-32": "UTF-32",
+    "cp1252": "Windows-1252 (Western European)",
+    "latin-1": "Latin-1 (Western European)",
+}
 DELIMITERS = ",;\t|"
 CSV_EXTENSIONS = (".csv", ".txt", ".tsv")
 EXCEL_EXTENSIONS = (".xlsx", ".xls")
@@ -65,19 +81,51 @@ def check_size(data: bytes) -> None:
         )
 
 
+def _utf16_without_bom(data: bytes) -> str | None:
+    """Spot UTF-16 saved without a byte-order mark: every other byte of plain text is zero."""
+    sample = data[:4096]
+    if len(sample) < 4 or len(data) % 2:
+        return None
+    half = len(sample) // 2
+    if sample[1::2].count(0) > 0.4 * half and sample[0::2].count(0) < 0.1 * half:
+        return "utf-16-le"
+    if sample[0::2].count(0) > 0.4 * half and sample[1::2].count(0) < 0.1 * half:
+        return "utf-16-be"
+    return None
+
+
 def decode_text(data: bytes) -> tuple[str, str]:
-    """Decode bytes trying utf-8, utf-8-sig, then latin-1. Returns (text, encoding)."""
-    for enc in ENCODINGS:
+    """Decode the bytes of a text file. Returns ``(text, encoding)``.
+
+    A byte-order mark decides the encoding when there is one. Otherwise UTF-8 is tried
+    first, then UTF-16 without a mark, then Windows-1252 and finally Latin-1, which
+    accepts any byte. The reported encoding is ``utf-8``, ``utf-8-sig``, ``utf-16``,
+    ``utf-32``, ``cp1252`` or ``latin-1``.
+    """
+    unreadable = LoadError(
+        "The text in this file could not be read. In Excel, choose File, Save As, CSV UTF-8, then upload it again."
+    )
+    for mark, enc in BOMS:
+        if data.startswith(mark):
+            try:
+                return data.decode(enc), enc
+            except UnicodeDecodeError as exc:
+                raise unreadable from exc
+    try:
+        return data.decode("utf-8"), "utf-8"
+    except UnicodeDecodeError:
+        pass
+    if wide := _utf16_without_bom(data):
         try:
-            text = data.decode(enc)
+            return data.decode(wide), "utf-16"
+        except UnicodeDecodeError:
+            pass
+    for enc in FALLBACK_ENCODINGS:
+        try:
+            return data.decode(enc), enc
         except UnicodeDecodeError:
             continue
-        if enc == "utf-8" and text.startswith("﻿"):
-            return text[1:], "utf-8-sig"
-        return text, enc
-    raise LoadError(
-        "The text in this file could not be read. In Excel, choose File, Save As, CSV UTF-8, then upload it again."
-    )  # pragma: no cover
+    raise unreadable  # pragma: no cover  (Latin-1 accepts every byte)
 
 
 def sniff_delimiter(text: str) -> str:
@@ -219,8 +267,11 @@ def load_file(data: bytes, filename: str, sheet: str | None = None) -> LoadedFil
     else:
         raw, encoding, delimiter = read_csv_bytes(data)
         chosen, sheets = None, []
-        if encoding != "utf-8":
-            notes.append(f"Read with {encoding} encoding.")
+        if encoding in ENCODING_LABELS:
+            notes.append(
+                f"This file is not saved as UTF-8, so it was read as {ENCODING_LABELS[encoding]}. "
+                "If accented letters look wrong, save it as CSV UTF-8 and upload it again."
+            )
         if delimiter != ",":
             notes.append(f"Detected delimiter: {'tab' if delimiter == chr(9) else repr(delimiter)}.")
 
