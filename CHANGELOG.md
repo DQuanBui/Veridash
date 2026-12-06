@@ -40,6 +40,9 @@ versions follow [Semantic Versioning](https://semver.org/).
   the file as damaged. Every value is now written as plain text.
 
 ### Fixed
+- **Ask your data no longer draws a line through unrelated records.** An answer made of whole rows that
+  happen to start with a date, such as the largest orders, got a zig-zag line joining them in table
+  order. A line is now drawn only for a real series: one row per date, in date order.
 - **Numbers read cleanly at the edges.** A value just under a million showed as "$1,000.0K" and is now
   "$1.00M"; a value that rounds to zero no longer carries a minus sign, so a correlation of -0.004 reads
   0.00 in the text and in the heatmap instead of -0.00, and a change of 0.0% has no plus or minus.

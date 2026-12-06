@@ -351,6 +351,10 @@ def auto_figure(df: pd.DataFrame, tk: ChartTokens | None = None) -> go.Figure | 
         return None
     y = numeric[0]
     if pd.api.types.is_datetime64_any_dtype(df[first]):
+        # A line only means something for a series: one row per date, in date order. Raw records
+        # (the largest orders, say) are neither, and joining them up drew a zig-zag of nothing.
+        if not (df[first].is_monotonic_increasing and df[first].is_unique):
+            return None
         fig = go.Figure(go.Scatter(x=df[first], y=df[y], mode="lines+markers", line={"color": tk.primary, "width": 2},
                                    marker={"size": 6}))
     elif len(df) <= 30 and not pd.api.types.is_numeric_dtype(df[first]):

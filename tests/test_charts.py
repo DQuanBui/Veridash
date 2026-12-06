@@ -68,5 +68,11 @@ def test_auto_figure_choices():
     assert isinstance(auto_figure(by_cat).data[0], go.Bar)
     by_date = pd.DataFrame({"d": pd.date_range("2024-01-01", periods=5), "v": range(5)})
     assert isinstance(auto_figure(by_date).data[0], go.Scatter)
+    # Records that merely start with a date are not a series: no line is drawn through them.
+    largest_orders = by_date.sort_values("v", ascending=False).assign(d=by_date["d"].sample(frac=1, random_state=3).values)
+    assert not largest_orders["d"].is_monotonic_increasing
+    assert auto_figure(largest_orders) is None
+    same_day = pd.DataFrame({"d": pd.to_datetime(["2024-01-01", "2024-01-01", "2024-01-02"]), "v": [1, 9, 4]})
+    assert auto_figure(same_day) is None
     assert auto_figure(pd.DataFrame({"only": [1, 2]})) is None
     assert auto_figure(pd.DataFrame({"a": ["x", "y"], "b": ["p", "q"]})) is None
