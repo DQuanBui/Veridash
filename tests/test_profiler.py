@@ -164,6 +164,36 @@ def test_mixed_type_column_flagged():
     assert col.n_unparsed == 1
 
 
+@pytest.mark.parametrize("gap", ["-", "N/A", "—", "#DIV/0!", "unknown"])
+def test_a_number_column_with_many_typed_gaps_stays_a_number(gap):
+    """One cell in eight holds a placeholder: under the 90% bar, but the rest are all numbers."""
+    values = [gap if i % 8 == 0 else str(i * 10) for i in range(40)]
+    col = profile_dataframe(pd.DataFrame({"units": values})).get("units")
+    assert col.col_type == ColType.NUMBER
+    assert col.mixed_type  # still reported, with the count, so the gaps are not hidden
+    assert col.n_unparsed == 5
+    assert col.n_missing == 5
+    assert col.stats["sum"] == sum(i * 10 for i in range(40) if i % 8)
+
+
+def test_a_date_column_with_typed_gaps_stays_a_date():
+    days = ["TBD" if i % 6 == 0 else f"2024-03-{i % 28 + 1:02d}" for i in range(36)]
+    col = profile_dataframe(pd.DataFrame({"shipped": days})).get("shipped")
+    assert col.col_type == ColType.DATE
+    assert col.mixed_type
+    assert col.n_unparsed == 6
+
+
+def test_placeholders_do_not_turn_text_into_numbers():
+    codes = ["-", "N/A", "A1", "B2", "C3", "-"] * 6
+    col = profile_dataframe(pd.DataFrame({"code": codes})).get("code")
+    assert col.col_type == ColType.CATEGORY
+    assert ("-", 12) in col.top_values  # in a text column a dash is still a value
+
+    words = ["12", "abc", "def", "ghi", "-", "jkl"] * 6
+    assert profile_dataframe(pd.DataFrame({"w": words})).get("w").col_type == ColType.CATEGORY
+
+
 def test_numeric_id_needs_uniqueness():
     df = pd.DataFrame({"store_id": [1, 2, 3, 1, 2, 3] * 10, "customer_id": range(60)})
     types = _types(df)

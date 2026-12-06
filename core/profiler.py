@@ -40,6 +40,13 @@ ID_UNIQUE_SHARE = 0.95
 TEXT_AVG_LENGTH = 40
 TOP_VALUES = 10
 
+# What people type into a cell that has no value. Only used to decide whether the rest of a
+# column is numbers or dates; in a text column these stay ordinary values.
+PLACEHOLDERS = frozenset({
+    "-", "--", "---", "–", "—", "?", ".", "n/a", "na", "n.a.", "#n/a", "nan", "null", "nil", "none",
+    "tbd", "tba", "tbc", "missing", "unknown", "not available", "(blank)",
+    "#div/0!", "#value!", "#ref!", "#name?", "#num!",
+})
 _TRUE = {"true", "yes", "y", "t", "1"}
 _FALSE = {"false", "no", "n", "f", "0"}
 _ID_NAME = re.compile(r"(?i)(^id$|[_\s\-.]id$|^id[_\s\-.]|_key$|^uuid$|_uuid$)|[a-z]ID$")
@@ -310,21 +317,27 @@ def detect_column(name: str, series: pd.Series) -> tuple[ColType, pd.Series, dic
         return ColType.NUMBER, typed, extras
 
     # Text-like column: try numbers, then dates, then id/category/text.
-    values, num_ratio, unit, decimal_comma = _parse_numeric(series)
+    # A gap typed as "-" or "N/A" says nothing about what the other cells hold, so the type
+    # is decided without those cells. They still count as values that could not be read.
+    gaps = series.astype("string").str.strip().str.lower().isin(PLACEHOLDERS)
+    has_gaps = bool(gaps.any())
+    candidate = series.mask(gaps) if has_gaps else series
+
+    values, num_ratio, unit, decimal_comma = _parse_numeric(candidate)
     if num_ratio >= TYPE_THRESHOLD:
         extras["unit"] = unit
         extras["decimal_comma"] = decimal_comma
-        if num_ratio < 1.0:
+        if num_ratio < 1.0 or has_gaps:
             extras["mixed_type"] = True
             extras["n_unparsed"] = int(values.isna().sum() - series.isna().sum())
         return ColType.NUMBER, values, extras
     if num_ratio >= MIXED_FLOOR:
         extras["mixed_type"] = True
 
-    dates, date_ratio, day_first = _parse_dates(series)
+    dates, date_ratio, day_first = _parse_dates(candidate)
     if dates is not None and date_ratio >= TYPE_THRESHOLD:
         extras["day_first"] = day_first
-        if date_ratio < 1.0:
+        if date_ratio < 1.0 or has_gaps:
             extras["mixed_type"] = True
             extras["n_unparsed"] = int(dates.isna().sum() - series.isna().sum())
         return ColType.DATE, dates, extras

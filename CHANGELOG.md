@@ -15,6 +15,10 @@ versions follow [Semantic Versioning](https://semver.org/).
   the data used to stop the file with "no data rows", and the sheet menu was out of reach. Veridash now
   opens the first sheet with a table and says so, and if a chosen sheet is empty the message names it
   and offers the other sheets.
+- **A number or date column stays one when its gaps are typed in.** With more than one cell in ten
+  holding "-", "N/A", "TBD" or an Excel error such as #DIV/0!, the whole column used to be treated as
+  text and dropped out of the metrics and charts. Those cells are still counted and reported as values
+  that could not be read.
 - **Files that are not saved as UTF-8 read correctly.** A plain CSV from Excel on Windows keeps its curly
   quotes, dashes and euro signs (they became invisible control characters), and Excel's Unicode Text
   (UTF-16) opens instead of loading as one garbled column. A UTF-8 file with a byte-order mark no longer
