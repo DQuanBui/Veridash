@@ -444,6 +444,9 @@ div[class*="st-key-card_resume"] { padding: 10px 16px; background: var(--vd-tint
 .vd-badge.violet { background: light-dark(#F5F3FF, rgba(139,92,246,0.16)); color: light-dark(#6D28D9, #C4B5FD); border-color: light-dark(#DDD6FE, rgba(167,139,250,0.34)); }
 .vd-badge.sky { background: light-dark(#F0F9FF, rgba(14,165,233,0.14)); color: light-dark(#0369A1, #7DD3FC); border-color: light-dark(#BAE6FD, rgba(56,189,248,0.32)); }
 .vd-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 12px 0; }
+/* Chart notes are sentences, not tags: on a phone a long one wraps inside the card instead of
+   running past its edge, where it was cut off mid-word. */
+.vd-badges .vd-badge { white-space: normal; max-width: 100%; border-radius: 14px; overflow-wrap: anywhere; }
 
 /* Callout */
 .vd-callout { border: 1px solid var(--vd-border); border-left: 4px solid var(--vd-primary);
