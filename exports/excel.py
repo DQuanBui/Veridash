@@ -43,7 +43,9 @@ WORKBOOK_OPTIONS = {
 
 
 def _sheet_name(index: int, title: str, used: set[str]) -> str:
-    base = re.sub(r"[\[\]:*?/\\]", "", f"{index:02d} {title}")[:31].strip()
+    """A unique sheet name Excel accepts: at most 31 characters, none of ``[]:*?/\\`` and no
+    apostrophe at either end (a column called 'quoted' used to stop the whole report)."""
+    base = re.sub(r"[\[\]:*?/\\]", "", f"{index:02d} {title}")[:31].strip(" '")
     name, n = base, 2
     while name.lower() in used:
         name = f"{base[:28]}~{n}"

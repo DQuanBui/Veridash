@@ -22,6 +22,8 @@ versions follow [Semantic Versioning](https://semver.org/).
   the file as damaged. Every value is now written as plain text.
 
 ### Fixed
+- **The Excel report downloads for files with quoted column names.** A column called 'quoted' gave a
+  chart sheet a name ending in an apostrophe, which Excel does not allow, and the whole download failed.
 - **On phones, the notes under a chart wrap inside the card.** A long note, such as the one explaining
   the edge bins of a distribution, ran past the card's edge and was cut off mid-sentence.
 - **A workbook opens on the sheet that holds the table.** An empty Sheet1 or a cover page in front of

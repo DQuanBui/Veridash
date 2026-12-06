@@ -84,6 +84,49 @@ def test_excel_never_turns_file_text_into_formulas_or_links():
     assert data.cell(row=3, column=2).value == "http://example.com/page"
 
 
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("Total value by 'quoted'", "01 Total value by 'quoted"),  # Excel rejects a name that ends with '
+        ("'quoted' leads", "01 'quoted' leads"),  # an apostrophe inside is fine
+        ("Share of total revenue by a long category name", "01 Share of total revenue by a"),  # 31 at most
+        ("a [b] c: d? e* f/g\\h", "01 a b c d e fgh"),
+        ("''", "01"),
+    ],
+)
+def test_sheet_names_are_ones_excel_accepts(title, expected):
+    from exports.excel import _sheet_name
+
+    name = _sheet_name(1, title, set())
+    assert name == expected
+    assert len(name) <= 31 and not name.startswith("'") and not name.endswith("'")
+
+
+def test_sheet_names_stay_unique():
+    from exports.excel import _sheet_name
+
+    used: set[str] = set()
+    names = [_sheet_name(1, "Total value by 'quoted'", used) for _ in range(3)]
+    assert len({n.lower() for n in names}) == 3
+    assert all(len(n) <= 31 and not n.endswith("'") for n in names)
+
+
+def test_excel_survives_quoted_and_very_long_column_names():
+    import pandas as pd
+
+    frame = pd.DataFrame({
+        "'quoted'": ["'a'", "b'", "c"] * 20,
+        ("a very long column name that goes on and on " * 4).strip(): ["x", "y", "z"] * 20,
+        "another [bracketed] / slashed: name?*": range(60),
+        "value": [i * 2.0 for i in range(60)],
+    })
+    analysis = analyze(prepare(frame.to_csv(index=False).encode(), "names.csv"))
+    assert any("'quoted'" in chart.title for chart in analysis.charts)  # the case that used to fail
+    wb = openpyxl.load_workbook(io.BytesIO(build_excel(analysis)))
+    assert len(wb.sheetnames) == len(analysis.charts) + 3
+    assert wb["Data"].max_row == 61
+
+
 def test_pdf_has_two_to_four_pages(analysis):
     from exports.pdf import build_pdf
 
