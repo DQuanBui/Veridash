@@ -194,6 +194,74 @@ def test_placeholders_do_not_turn_text_into_numbers():
     assert profile_dataframe(pd.DataFrame({"w": words})).get("w").col_type == ColType.CATEGORY
 
 
+LONG = 25_000  # above the size at which a column is first judged on a sample
+
+
+@pytest.mark.parametrize(
+    ("values", "expected_type", "expected_sum"),
+    [
+        (["$1,234.50", "$10", "($300)"], ColType.NUMBER, 1234.5 + 10 - 300),
+        (["1.234.567,89", "2.345.678,10", "999.999,99"], ColType.NUMBER, 1234567.89 + 2345678.10 + 999999.99),
+        (["1.234.567", "2.345.678", "12"], ColType.NUMBER, 1234567 + 2345678 + 12),
+        (["1 234,56", "2 345,10", "12,00"], ColType.NUMBER, 1234.56 + 2345.10 + 12),  # no-break spaces
+        (["North", "South", "East"], ColType.CATEGORY, None),
+        (["192.168.1.1", "10.0.0.2", "172.16.0.9"], ColType.CATEGORY, None),
+    ],
+    ids=["currency", "decimal-comma-millions", "dots-only", "no-break-spaces", "words", "ip-addresses"],
+)
+def test_long_columns_are_typed_like_short_ones(values, expected_type, expected_sum):
+    """Sampling a long column first must never change what it is read as."""
+    for n in (30, LONG):
+        prof = profile_dataframe(pd.DataFrame({"c": [values[i % 3] for i in range(n)]}))
+        assert prof.get("c").col_type == expected_type, n
+        if expected_sum is not None:
+            assert prof.df["c"].head(3).sum() == pytest.approx(expected_sum), n
+
+
+def test_one_late_decimal_point_still_rules_out_a_decimal_comma():
+    """The sample only ever proves a column is not decimal-comma; a yes is confirmed on every value."""
+    late = pd.Series(["12,5"] * (LONG - 1) + ["2.5"], dtype="string")
+    assert not uses_decimal_comma(late)
+    assert uses_decimal_comma(pd.Series(["12,5"] * LONG, dtype="string"))
+
+
+def test_a_long_text_column_with_a_few_numbers_stays_text():
+    values = [f"Customer {i}" for i in range(LONG - 3)] + ["1", "2", "3"]
+    col = profile_dataframe(pd.DataFrame({"name": values})).get("name")
+    assert col.col_type in (ColType.TEXT, ColType.ID)
+    assert not col.mixed_type
+
+
+@pytest.mark.parametrize(
+    ("values", "expected"),
+    [
+        (["Yes", "no", "YES ", " No", None], [True, False, True, False, pd.NA]),
+        ([1, 0, 1.0, 0.0], [True, False, True, False]),
+        (["1", "0", "1.0", "0.0"], [True, False, True, False]),
+        (["T", "F", "t"], [True, False, True]),
+    ],
+)
+def test_yes_no_spellings_become_booleans(values, expected):
+    typed = profile_dataframe(pd.DataFrame({"flag": values * 5})).df["flag"]
+    assert str(typed.dtype) == "boolean"
+    assert typed.head(len(expected)).tolist() == expected
+
+
+@pytest.mark.parametrize("values", [["Yes", "No", "Maybe"], ["Yes", "Yes"], [f"v{i}" for i in range(60)]])
+def test_other_columns_are_not_booleans(values):
+    assert _types(pd.DataFrame({"c": values * 2}))["c"] != ColType.BOOLEAN
+
+
+def test_patterns_stay_plain_strings_so_arrow_can_run_them():
+    """A compiled pattern makes pandas fall back to Python, one cell at a time."""
+    from core import profiler
+
+    for name in ("_CURRENCY", "_NUM_STRIP", "_NUM_WRAP", "_POINT_DECIMAL", "_COMMA_DECIMAL", "_NUMERIC_DATE", "_IS_NUMERIC_DATE"):
+        pattern = getattr(profiler, name)
+        assert isinstance(pattern, str), name
+        assert "(?!" not in pattern and "(?<" not in pattern, name  # RE2 has no lookaround
+
+
 def test_numeric_id_needs_uniqueness():
     df = pd.DataFrame({"store_id": [1, 2, 3, 1, 2, 3] * 10, "customer_id": range(60)})
     types = _types(df)

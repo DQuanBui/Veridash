@@ -50,19 +50,33 @@ PLACEHOLDERS = frozenset({
 _TRUE = {"true", "yes", "y", "t", "1"}
 _FALSE = {"false", "no", "n", "f", "0"}
 _ID_NAME = re.compile(r"(?i)(^id$|[_\s\-.]id$|^id[_\s\-.]|_key$|^uuid$|_uuid$)|[a-z]ID$")
-_CURRENCY = re.compile(r"^[(\-+\s]*[$€£¥]|[$€£¥]\s*\)?$")
-_NUM_STRIP = re.compile(r"[$€£¥,%\s()]")
+# The patterns below are plain strings, not compiled, and are written so that Python's re and
+# Arrow's RE2 read them the same way. pandas hands a string pattern to Arrow, which matches a
+# whole column at once; a compiled pattern is applied in Python one cell at a time, which made
+# type detection take most of the time of loading a large file. RE2's \s is ASCII only, so the
+# no-break spaces that some locales use as a thousands separator are listed by hand.
+_SPACE = "\\s\u00a0\u2007\u2009\u202f"
+_CURRENCY = rf"^[(\-+{_SPACE}]*[$€£¥]|[$€£¥][{_SPACE}]*\)?$"
+_NUM_STRIP = rf"[$€£¥,%{_SPACE}()]"
 # Everything around the digits and their separators: signs, currency, percent, brackets, spaces.
-_NUM_WRAP = re.compile(r"[$€£¥%\s()+\-]")
+_NUM_WRAP = rf"[$€£¥%{_SPACE}()+\-]"
 # The two ways of writing a number. "1,234" and "12" fit both; "12,5" and "1.234,56" only the
 # second, "2.5" and "1,234.56" only the first.
-_POINT_DECIMAL = re.compile(r"\d+(\.\d+)?|\d{1,3}(,\d{3})+(\.\d+)?|\.\d+")
-_COMMA_DECIMAL = re.compile(r"\d+(,\d+)?|\d{1,3}(\.\d{3})+(,\d+)?|,\d+")
+_POINT_DECIMAL = r"^(?:\d+(?:\.\d+)?|\d{1,3}(?:,\d{3})+(?:\.\d+)?|\.\d+)$"
+_COMMA_DECIMAL = r"^(?:\d+(?:,\d+)?|\d{1,3}(?:\.\d{3})+(?:,\d+)?|,\d+)$"
+# Above this many values a column is first judged on a sample spread evenly over it.
+SAMPLE_ABOVE = 10_000
+SAMPLE_SIZE = 2_000
+# A sample this far below the mixed-type floor cannot belong to a number column.
+NOT_NUMERIC_BELOW = 0.25
+# More distinct spellings than this cannot all be ways of writing yes and no.
+MAX_BOOLEAN_SPELLINGS = 40
 # A column is read with a decimal comma only when this share of its separated numbers can be
 # nothing else, so a single typo cannot flip a column of thousands separators.
 DECIMAL_COMMA_SHARE = 0.1
 # A date written with numbers only, such as 13/06/2024, 5.6.24 or 05-06-2024 (but not 2024-06-05).
-_NUMERIC_DATE = re.compile(r"^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})(?!\d)")
+_NUMERIC_DATE = r"^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})(?:\D|$)"
+_IS_NUMERIC_DATE = _NUMERIC_DATE.replace(r"(\d", r"(?:\d")  # the same test, without capturing its parts
 
 
 @dataclass
@@ -123,15 +137,35 @@ def uses_decimal_comma(text: pd.Series) -> bool:
     values that contain a separator must only make sense with a decimal comma (``12,5``,
     ``0,75``, ``1.234,56``).
     """
-    body = text.dropna().str.replace(_NUM_WRAP, "", regex=True)
-    body = body[body.str.contains(r"[.,]", regex=True)]
-    if body.empty:
+    text = text.dropna()
+    if not text.str.contains(r",|\..*\.", regex=True).any():
+        return False  # no comma and no number with two dots (1.234.567): nothing to decide
+
+    def judge(values: pd.Series) -> tuple[pd.Series, pd.Series]:
+        body = values.str.replace(_NUM_WRAP, "", regex=True)
+        body = body[body.str.contains(r"[.,]", regex=True)]
+        return _matches(body, _POINT_DECIMAL), _matches(body, _COMMA_DECIMAL)
+
+    if len(text) > SAMPLE_ABOVE:
+        # One value that needs a decimal point settles it, and in an English-style file a
+        # sample finds one at once. Only a column that passes goes on to be read in full.
+        point, comma = judge(_spread(text))
+        if (point & ~comma).any():
+            return False
+    point, comma = judge(text)
+    if point.empty or (point & ~comma).any():
         return False
-    point = body.str.fullmatch(_POINT_DECIMAL).astype(bool)
-    comma = body.str.fullmatch(_COMMA_DECIMAL).astype(bool)
-    if (point & ~comma).any():
-        return False
-    return int((comma & ~point).sum()) >= max(1, DECIMAL_COMMA_SHARE * len(body))
+    return int((comma & ~point).sum()) >= max(1, DECIMAL_COMMA_SHARE * len(point))
+
+
+def _matches(values: pd.Series, pattern: str) -> pd.Series:
+    """Which values match ``pattern``, as plain booleans."""
+    return values.str.contains(pattern, regex=True).fillna(False).astype(bool)
+
+
+def _spread(values: pd.Series, size: int = SAMPLE_SIZE) -> pd.Series:
+    """About ``size`` values taken at even steps, so every part of a long column is seen."""
+    return values if len(values) <= size else values.iloc[:: len(values) // size]
 
 
 def parse_numeric(series: pd.Series) -> tuple[pd.Series, float, str | None]:
@@ -153,19 +187,29 @@ def _parse_numeric(series: pd.Series) -> tuple[pd.Series, float, str | None, boo
     """:func:`parse_numeric` plus whether the column was read with a decimal comma."""
     text = series.astype("string").str.strip()
     present = text.notna() & (text != "")
+    nothing = pd.Series(np.nan, index=series.index, dtype="float64"), 0.0, None, False
     if not present.any():
-        return pd.Series(np.nan, index=series.index, dtype="float64"), 0.0, None, False
-    negative = text.str.match(r"^\(.*\)$").fillna(False).astype(bool)
-    decimal_comma = uses_decimal_comma(text[present])
+        return nothing
+    filled = text[present]
+    if len(filled) > SAMPLE_ABOVE:
+        # Names, notes and codes are most of a wide file. A sample shows they are not numbers,
+        # which saves cleaning and converting every one of their cells. Dots go too, so that
+        # 1.234.567,89 counts as a number here whichever way the column turns out to be written.
+        sample = _spread(filled).str.replace(_NUM_STRIP, "", regex=True).str.replace(".", "", regex=False)
+        if pd.to_numeric(sample, errors="coerce").notna().mean() < NOT_NUMERIC_BELOW:
+            return nothing
+    negative = _matches(text, r"^\(.*\)$")
+    decimal_comma = uses_decimal_comma(filled)
     if decimal_comma:
         # Dots group thousands and the comma marks the decimals: 1.234,56 -> 1234.56
         text = text.str.replace(".", "", regex=False).str.replace(",", ".", regex=False)
+        filled = text[present]
     cleaned = text.str.replace(_NUM_STRIP, "", regex=True)
     values = pd.to_numeric(cleaned, errors="coerce").astype("float64")
     values = values.where(~negative, -values)
     ratio = float(values[present].notna().mean())
-    pct_share = float(text[present].str.endswith("%").mean())
-    cur_share = float(text[present].str.contains(_CURRENCY).mean())
+    pct_share = float(filled.str.endswith("%").mean())
+    cur_share = float(_matches(filled, _CURRENCY).mean())
     unit = "percent" if pct_share > 0.5 else "currency" if cur_share > 0.5 else None
     return values, ratio, unit, decimal_comma
 
@@ -177,7 +221,10 @@ def is_day_first(text: pd.Series) -> bool:
     first number is above 12 and no second number is. With no such value, or with both, the
     month-first reading is kept.
     """
-    parts = text.str.extract(_NUMERIC_DATE)
+    numeric = _matches(text, _IS_NUMERIC_DATE)
+    if not numeric.any():
+        return False  # ISO dates and month names: the common case, settled without taking dates apart
+    parts = text[numeric].str.extract(_NUMERIC_DATE)
     first = pd.to_numeric(parts[0], errors="coerce")
     second = pd.to_numeric(parts[1], errors="coerce")
     return bool((first > 12).any() and not (second > 12).any())
@@ -210,7 +257,7 @@ def _parse_dates(series: pd.Series) -> tuple[pd.Series | None, float, bool]:
         if day_first:
             # Parsed one by one, 13/06 is read day first but 05/06 month first. Re-read the
             # numeric dates the same way; ISO dates (2024-06-05) must keep their own order.
-            numeric = text.str.match(_NUMERIC_DATE).fillna(False).astype(bool)
+            numeric = _matches(text, _IS_NUMERIC_DATE)
             parsed = parsed.where(
                 ~numeric, pd.to_datetime(text.where(numeric), errors="coerce", format="mixed", dayfirst=True)
             )
@@ -222,18 +269,16 @@ def _as_boolean(series: pd.Series) -> pd.Series | None:
     """Return a nullable boolean Series if the column holds exactly two yes/no values."""
     if pd.api.types.is_bool_dtype(series):
         return series.astype("boolean")
-    values = series.dropna()
-    if values.empty:
+    # Work on the distinct values: a column has a handful of them however many rows it has.
+    spellings = series.dropna().unique()
+    if not 0 < len(spellings) <= MAX_BOOLEAN_SPELLINGS:
         return None
-    lowered = values.astype(str).str.strip().str.lower()
     # Numeric 1.0 / 0.0 read from CSV should map too.
-    lowered = lowered.replace({"1.0": "1", "0.0": "0"})
-    uniq = set(lowered.unique())
+    token = {v: {"1.0": "1", "0.0": "0"}.get(t := str(v).strip().lower(), t) for v in spellings}
+    uniq = set(token.values())
     if len(uniq) != 2 or not uniq <= (_TRUE | _FALSE) or not (uniq & _TRUE and uniq & _FALSE):
         return None
-    mapped = series.astype(str).str.strip().str.lower().replace({"1.0": "1", "0.0": "0"})
-    out = mapped.map(lambda v: True if v in _TRUE else (False if v in _FALSE else pd.NA))
-    return out.astype("boolean")
+    return series.map({v: t in _TRUE for v, t in token.items()}).astype("boolean")
 
 
 def _is_id_name(name: str) -> bool:
