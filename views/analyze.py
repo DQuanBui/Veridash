@@ -128,13 +128,17 @@ def _sidebar(prepared, file_id: str) -> tuple[str | None, str | None, str | None
         numerics = [c.name for c in profile.columns if c.col_type == ColType.NUMBER and not c.is_constant]
         metric = None
         if numerics:
+            # When every number is a label (a year, a postcode) the records are counted instead,
+            # and a column can still be picked by hand.
+            options = numerics if auto.metric else [None, *numerics]
             metric = st.selectbox(
                 "Primary metric",
-                numerics,
-                index=numerics.index(auto.metric) if auto.metric in numerics else 0,
+                options,
+                index=options.index(auto.metric),
                 key=f"vd_metric_{file_id}",
-                format_func=pretty,
-                help="Picked automatically (revenue, sales, amount...). Change it any time.",
+                format_func=lambda v: "Record count" if v is None else pretty(v),
+                help="Picked automatically (revenue, sales, amount...). Years, postcodes and ID numbers "
+                "are never picked, because their total means nothing. Change it any time.",
             )
         dates = [c.name for c in profile.columns if c.col_type == ColType.DATE]
         none_label = "None"

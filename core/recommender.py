@@ -35,6 +35,16 @@ CATEGORY_HINTS = (
     "band", "status",
 )
 BOOLEAN_HINTS = ("attrition", "churn", "returned", "return", "converted", "default", "fraud", "cancel")
+# Numbers that label a row instead of measuring something: adding them up means nothing.
+# Calendar parts and places count anywhere in a name ("fiscal_year"), unless they follow "per".
+LABEL_WORDS = frozenset({
+    "year", "yr", "fy", "quarter", "qtr", "month", "week", "weekday", "day", "hour",
+    "zip", "zipcode", "postcode", "postal", "lat", "latitude", "lon", "lng", "longitude",
+})
+# These only count as the last word, so "order_number" is a label but "number_of_orders" is not.
+LABEL_ENDINGS = frozenset({
+    "id", "key", "uuid", "code", "no", "num", "number", "nbr", "ref", "sku", "phone", "telephone", "tel", "fax",
+})
 TOP_N = 10
 MAX_CHARTS = 8
 MAX_CORR_COLUMNS = 8
@@ -136,20 +146,51 @@ def _priority_index(name: str, hints: tuple[str, ...]) -> int:
     return len(hints) * 2 + 1
 
 
+def is_measure(name: str) -> bool:
+    """Whether a numeric column measures something, as opposed to labelling the row.
+
+    A year, a month number, a postcode, a latitude or an order number is stored as a number,
+    but its total or its correlation with revenue is meaningless. Such columns are never
+    chosen as the main metric and are left out of the correlation charts.
+
+    >>> [is_measure(n) for n in ("revenue", "fiscal_year", "ZipCode", "order_number", "sales_per_day")]
+    [True, False, False, False, True]
+    """
+    words = [w for w in re.split(r"[\W_]+", re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name).lower()) if w]
+    if not words:
+        return True
+    if words[-1] in LABEL_ENDINGS:
+        return False
+    if any(hint in "_".join(words) for hint in METRIC_PRIORITY):
+        return True  # "month_sales" is sales
+    return not any(w in LABEL_WORDS and (i == 0 or words[i - 1] != "per") for i, w in enumerate(words))
+
+
+def _measures(profile: Profile) -> list[str]:
+    return [n for n in _usable_numeric(profile) if is_measure(n)]
+
+
 def pick_metric(profile: Profile, override: str | None = None) -> str | None:
-    """Pick the primary metric from a priority list (or honour an override)."""
-    numerics = _usable_numeric(profile)
-    if override in numerics:
+    """Pick the primary metric from a priority list (or honour an override).
+
+    Only columns that measure something are considered (see :func:`is_measure`). A file whose
+    numbers are all labels, such as a year and a postcode, has no metric and is analysed by
+    counting its records. An override is honoured for any numeric column.
+    """
+    if override in _usable_numeric(profile):
         return override
-    if not numerics:
+    measures = _measures(profile)
+    if not measures:
         return None
-    return min(numerics, key=lambda n: (_priority_index(n, METRIC_PRIORITY), numerics.index(n)))
+    return min(measures, key=lambda n: (_priority_index(n, METRIC_PRIORITY), measures.index(n)))
 
 
 def aggregation_for(metric: str | None) -> str:
-    """SUM for additive measures, AVG for rates, scores and prices."""
+    """SUM for additive measures, AVG for rates, scores, prices and label-like numbers."""
     if metric is None:
         return "COUNT"
+    if not is_measure(metric):
+        return "AVG"  # only reachable by an explicit choice; an average year at least means something
     return "AVG" if any(h in metric.lower() for h in AVG_HINTS) else "SUM"
 
 
@@ -202,8 +243,10 @@ def make_selection(
     booleans = sorted(
         profile.names(ColType.BOOLEAN), key=lambda n: _priority_index(n, BOOLEAN_HINTS)
     )
+    # Label-like numbers stay out of the correlation charts unless one was chosen as the metric.
     numerics = sorted(
-        _usable_numeric(profile), key=lambda n: (n != chosen_metric, _priority_index(n, METRIC_PRIORITY))
+        (n for n in _usable_numeric(profile) if n == chosen_metric or is_measure(n)),
+        key=lambda n: (n != chosen_metric, _priority_index(n, METRIC_PRIORITY)),
     )
     unit = profile.get(chosen_metric).unit if chosen_metric else None
     return Selection(

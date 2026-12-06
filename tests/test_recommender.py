@@ -8,7 +8,7 @@ import pytest
 from core.engine import QueryEngine, QueryError, quote_ident
 from core.loader import load_file
 from core.profiler import profile_dataframe
-from core.recommender import build_kpis, make_selection, pick_metric, recommend_charts
+from core.recommender import build_kpis, is_measure, make_selection, pick_metric, recommend_charts
 from core.samples import EXAMPLES
 
 
@@ -80,6 +80,64 @@ def test_retail_picks_revenue_and_monthly_trend():
     assert (sel.metric, sel.agg, sel.date_col, sel.grain) == ("revenue", "SUM", "date", "month")
     assert pick_metric(profile, override="units") == "units"
     assert make_selection(profile, grain="quarter").grain == "quarter"
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["revenue", "units", "number_of_orders", "sales_per_day", "month_sales", "days_to_ship", "tenure_years",
+     "hours_worked", "phone_calls", "long_term_debt", "yearly_income", "Unit Price", "discount_pct", "age"],
+)
+def test_measures_are_recognised(name):
+    assert is_measure(name)
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["year", "fiscal_year", "FiscalYear", "Quarter", "month", "day_of_week", "ZipCode", "postal_code", "lat",
+     "Longitude", "order_number", "invoice_no", "No.", "store_id", "StoreID", "price_code", "phone", "sku"],
+)
+def test_labels_stored_as_numbers_are_not_measures(name):
+    assert not is_measure(name)
+
+
+def _labelled(extra: dict | None = None) -> pd.DataFrame:
+    n = 48
+    frame = {
+        "year": [2021, 2022, 2023, 2024] * 12,
+        "zip": [10001 + (i * 37) % 900 for i in range(n)],
+        "store_id": [i % 6 for i in range(n)],
+        "team": list("abcd") * 12,
+    }
+    return pd.DataFrame({**frame, **(extra or {})})
+
+
+def test_a_year_or_postcode_is_never_the_main_metric():
+    """These came first in the file, so they used to win: "Total year" was 80,860."""
+    profile = profile_dataframe(_labelled({"headcount": range(48), "bonus": [i * 1.5 for i in range(48)]}))
+    sel = make_selection(profile)
+    assert (sel.metric, sel.agg) == ("headcount", "SUM")
+    assert sel.numerics == ["headcount", "bonus"]  # nothing is correlated with a postcode
+    with QueryEngine(profile.df) as engine:
+        titles = " | ".join(c.title for c in recommend_charts(engine, profile, sel))
+    assert "zip" not in titles.lower() and "year" not in titles.lower() and "store" not in titles.lower()
+
+
+def test_a_file_with_only_label_numbers_counts_records():
+    profile = profile_dataframe(_labelled())
+    sel = make_selection(profile)
+    assert (sel.metric, sel.agg, sel.metric_label) == (None, "COUNT", "Records")
+    with QueryEngine(profile.df) as engine:
+        kpis = build_kpis(engine, profile, sel)
+        charts = recommend_charts(engine, profile, sel)
+    assert kpis[0].label == "Records" and kpis[0].value == 48
+    assert charts and all("year" not in c.title.lower() for c in charts)
+
+
+def test_a_label_column_can_still_be_chosen_by_hand():
+    profile = profile_dataframe(_labelled({"headcount": range(48)}))
+    sel = make_selection(profile, metric="year")
+    assert (sel.metric, sel.agg) == ("year", "AVG")  # an average year, never a total
+    assert sel.numerics == ["year", "headcount"]
 
 
 def test_total_matches_pandas():

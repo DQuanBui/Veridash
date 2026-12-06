@@ -15,6 +15,10 @@ versions follow [Semantic Versioning](https://semver.org/).
   the data used to stop the file with "no data rows", and the sheet menu was out of reach. Veridash now
   opens the first sheet with a table and says so, and if a chosen sheet is empty the message names it
   and offers the other sheets.
+- **A year, postcode or order number is never chosen as the main metric.** A file whose first number
+  column was a year opened on "Total year: 80,860". Numbers that label a row instead of measuring
+  something are now passed over and kept out of the correlation charts. If a file has no other numbers,
+  its records are counted, and the column can still be picked by hand in the sidebar.
 - **A closing Total row is no longer counted twice.** An export that ends with a row labelled Total or
   Grand total doubled every sum and added "Total" as a group of its own. The row is left out when it is
   the last one and really is the sum of the rows above, and a note says so.

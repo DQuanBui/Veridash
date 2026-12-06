@@ -252,6 +252,27 @@ def test_an_empty_sheet_is_not_a_dead_end():
     assert len(at.tabs) == 6
 
 
+def test_a_file_of_label_numbers_counts_records_and_still_lets_you_pick():
+    import pandas as pd
+
+    from ui.state import Source
+
+    frame = pd.DataFrame({"year": [2021, 2022, 2023, 2024] * 12, "zip": [10001 + i for i in range(48)],
+                          "team": list("abcd") * 12})
+    at = _app().run()
+    at.session_state["vd_source"] = Source("labels.csv", frame.to_csv(index=False).encode(), "upload")
+    at.switch_page("views/analyze.py").run()
+    assert not at.exception, at.exception
+    metric = next(sb for sb in at.selectbox if sb.key and sb.key.startswith("vd_metric_"))
+    assert metric.value is None and metric.options[0] == "Record count"
+    assert any("Metric: Records" in m.value for m in at.markdown)
+    assert not any(b.key and b.key.startswith("vd_reset_") for b in at.button)  # this is the automatic choice
+
+    metric.set_value("year").run()
+    assert not at.exception, at.exception
+    assert any("Metric: Year" in m.value for m in at.markdown)
+
+
 def test_each_chart_offers_its_data_as_csv():
     at = _app().run()
     at.switch_page("views/analyze.py").run()
