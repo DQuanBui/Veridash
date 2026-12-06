@@ -20,23 +20,44 @@ def _trim(text: str) -> str:
     return text[:-3] if text.endswith(".00") else text
 
 
+_UNITS = ((1_000, 1, "K"), (1_000_000, 2, "M"), (1_000_000_000, 2, "B"))
+
+
+def _missing(value: object) -> bool:
+    """None, NaN, infinity and anything that is not a number have no meaningful display."""
+    if value is None:
+        return True
+    try:
+        return not math.isfinite(float(value))  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return True
+
+
+def _unsigned_zero(text: str) -> str:
+    """``-0.0`` is not a number anyone means: a value that rounds to zero is shown without a sign."""
+    return text.lstrip("+-") if text.strip("+-0.,") == "" else text
+
+
 def compact(value: float) -> str:
-    """Format a number compactly: 12.34, 1,234, 12.3K, 1.23M, 4.56B."""
-    if value is None or (isinstance(value, float) and math.isnan(value)):
+    """Format a number compactly: 12.34, 1,234, 12.3K, 1.23M, 4.56B.
+
+    The unit is chosen after rounding, so 999,970 is ``1.00M`` and never ``1,000.0K``.
+    """
+    if _missing(value):
         return "n/a"
     v = abs(float(value))
-    sign = "-" if value < 0 else ""
     if v < 1_000:
         body = _trim(f"{v:,.2f}")
     elif v < 100_000:
         body = f"{v:,.0f}"
-    elif v < 1_000_000:
-        body = f"{v / 1_000:,.1f}K"
-    elif v < 1_000_000_000:
-        body = f"{v / 1_000_000:,.2f}M"
     else:
-        body = f"{v / 1_000_000_000:,.2f}B"
-    return sign + body
+        unit = 0 if v < 1_000_000 else 1 if v < 1_000_000_000 else 2
+        divisor, digits, suffix = _UNITS[unit]
+        body = f"{v / divisor:,.{digits}f}{suffix}"
+        if body.startswith("1,000") and unit < len(_UNITS) - 1:
+            divisor, digits, suffix = _UNITS[unit + 1]
+            body = f"{v / divisor:,.{digits}f}{suffix}"
+    return _unsigned_zero(("-" if value < 0 else "") + body)
 
 
 def fmt_value(value: float | None, kind: str = "number") -> str:
@@ -45,25 +66,29 @@ def fmt_value(value: float | None, kind: str = "number") -> str:
     Kinds: ``currency`` ($), ``percent`` (value already in percent points),
     ``int`` (thousands separators), ``ratio`` (two decimals) and ``number``.
     """
-    if value is None or (isinstance(value, float) and math.isnan(value)):
+    if _missing(value):
         return "n/a"
     if kind == "currency":
         text = compact(value)
         return f"-${text[1:]}" if text.startswith("-") else f"${text}"
     if kind == "percent":
-        return f"{value:,.1f}%"
+        return _unsigned_zero(f"{value:,.1f}") + "%"
     if kind == "int":
         return f"{round(value):,}"
     if kind == "ratio":
-        return f"{value:.2f}"
+        return _unsigned_zero(f"{value:.2f}")
     return compact(value)
 
 
 def fmt_signed_pct(value: float | None) -> str:
-    """Format a percent change with an explicit sign, e.g. ``+12.3%``."""
-    if value is None or (isinstance(value, float) and math.isnan(value)):
+    """Format a percent change with an explicit sign, e.g. ``+12.3%``.
+
+    A change that rounds to zero is ``0.0%`` with no sign: it is neither a rise nor a fall,
+    and a sign on it would have to agree with the unrounded value to pass the fact-check.
+    """
+    if _missing(value):
         return "n/a"
-    return f"{value:+,.1f}%"
+    return _unsigned_zero(f"{value:+,.1f}") + "%"
 
 
 def fmt_period(ts: object, grain: str) -> str:

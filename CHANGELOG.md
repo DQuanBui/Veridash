@@ -40,6 +40,9 @@ versions follow [Semantic Versioning](https://semver.org/).
   the file as damaged. Every value is now written as plain text.
 
 ### Fixed
+- **Numbers read cleanly at the edges.** A value just under a million showed as "$1,000.0K" and is now
+  "$1.00M"; a value that rounds to zero no longer carries a minus sign, so a correlation of -0.004 reads
+  0.00 in the text and in the heatmap instead of -0.00, and a change of 0.0% has no plus or minus.
 - **The Excel report downloads for files with quoted column names.** A column called 'quoted' gave a
   chart sheet a name ending in an apostrophe, which Excel does not allow, and the whole download failed.
 - **On phones, the notes under a chart wrap inside the card.** A long note, such as the one explaining

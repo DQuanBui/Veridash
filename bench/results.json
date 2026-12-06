@@ -5,8 +5,8 @@
     "false_alarms": 0,
     "false_alarm_pct": 0.0,
     "planted_errors": 1004,
-    "caught": 966,
-    "catch_pct": 96.2,
+    "caught": 964,
+    "catch_pct": 96.0,
     "correct": [
       {
         "key": "exact",
@@ -69,14 +69,14 @@
         "title": "Near miss",
         "example": "$785.3K changed to $785.6K",
         "cases": 232,
-        "flagged": 222,
-        "rate_pct": 95.7,
+        "flagged": 220,
+        "rate_pct": 94.8,
         "misses": [
+          "[retail] Correlation of cost and discount is 0.03.",
           "[retail] Correlation of units and unit_price is 0.03.",
+          "[retail] Correlation of units and discount is 0.03.",
           "[hr] Median satisfaction is 3.63.",
-          "[hr] Average satisfaction in peak quarter is 3.81.",
-          "[hr] B6 comes to 3.66.",
-          "[hr] B1 comes to 3.59."
+          "[hr] Average satisfaction in peak quarter is 3.81."
         ]
       },
       {
@@ -91,7 +91,7 @@
           "[retail] South comes to 26.6%.",
           "[retail] Correlation of revenue and discount is -0.04.",
           "[retail] Correlation of units and unit_price is 0.00.",
-          "[retail] Correlation of units and discount is -0.00."
+          "[retail] Correlation of units and discount is 0.00."
         ]
       },
       {

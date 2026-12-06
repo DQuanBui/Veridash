@@ -48,6 +48,21 @@ def test_seasonality_is_drawn_as_upright_bars_in_calendar_order():
     assert (label.yref, label.y) == ("paper", 1.04)  # above the plot, clear of the bars on a phone
 
 
+def test_heatmap_never_prints_minus_zero():
+    """The retail example has r = -0.004 between cost and discount; the cell must read 0.00."""
+    import numpy as np
+
+    ex = EXAMPLES["retail"]
+    profile = profile_dataframe(load_file(ex.read_bytes(), ex.filename).df)
+    with QueryEngine(profile.df) as engine:
+        spec = next(c for c in recommend_charts(engine, profile, make_selection(profile)) if c.kind == "heatmap")
+    assert (spec.data["r"].abs() < 0.005).any() and (spec.data["r"] < 0).any()  # the case exists in the data
+    z = np.asarray(figure_for(spec, LIGHT).data[0].z, dtype=float)
+    assert not np.signbit(z[z == 0]).any()
+    assert np.allclose(z, np.round(correlation_matrix(spec).values, 2), equal_nan=True)
+    assert not any(f.display == "-0.00" for f in spec.facts)
+
+
 def test_auto_figure_choices():
     by_cat = pd.DataFrame({"region": ["A", "B", "C"], "total": [3, 2, 1]})
     assert isinstance(auto_figure(by_cat).data[0], go.Bar)

@@ -241,7 +241,8 @@ def _heatmap(spec: ChartSpec, tk: ChartTokens) -> go.Figure:
     names = [pretty(c) for c in matrix.columns]
     fig = go.Figure(
         go.Heatmap(
-            z=matrix.values,
+            # Rounded to what the cell prints; adding 0.0 turns -0.0 into 0.0, so r = -0.004 reads 0.00.
+            z=(matrix.round(2) + 0.0).values,
             x=names,
             y=names,
             zmin=-1,
