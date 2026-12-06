@@ -60,6 +60,30 @@ def _pdf_pages(data: bytes) -> int:
     return len(re.findall(rb"/Type /Page\b", data))
 
 
+def _awkward_text_analysis():
+    import pandas as pd
+
+    frame = pd.DataFrame({
+        "region": ["=1+1", "=cmd|' /C calc'!A0", "@SUM(1)", "+44 20 7946", "-dash", "=> see note"] * 10,
+        "note": ['=HYPERLINK("http://x.test","click")', "http://example.com/page", "=== header ===", "plain", "x", "y"] * 10,
+        "amount": range(60),
+    })
+    return analyze(prepare(frame.to_csv(index=False).encode(), "awkward.csv"))
+
+
+def test_excel_never_turns_file_text_into_formulas_or_links():
+    """A cell from the upload that starts with "=" must arrive as text, not run when the report opens."""
+    wb = openpyxl.load_workbook(io.BytesIO(build_excel(_awkward_text_analysis())))
+    cells = [c for ws in wb for row in ws.iter_rows() for c in row if c.value is not None]
+    assert not [c.coordinate for c in cells if c.data_type == "f"]
+    assert not [c.coordinate for c in cells if c.hyperlink]
+    data = wb["Data"]
+    assert [data.cell(row=r, column=1).value for r in range(2, 8)] == [
+        "=1+1", "=cmd|' /C calc'!A0", "@SUM(1)", "+44 20 7946", "-dash", "=> see note",
+    ]
+    assert data.cell(row=3, column=2).value == "http://example.com/page"
+
+
 def test_pdf_has_two_to_four_pages(analysis):
     from exports.pdf import build_pdf
 

@@ -15,6 +15,12 @@ versions follow [Semantic Versioning](https://semver.org/).
   the header row are skipped in CSV and Excel files, and a note says which row the column names came
   from. Before, the title became the only column name, or the file was rejected for having uneven rows.
 
+### Security
+- **The Excel report never turns text from your file into a formula or a link.** A cell that starts
+  with "=" was written as a live formula, so a value such as `=cmd|' /C calc'!A0` in an uploaded file
+  would have run when the report was opened, and ordinary text such as "=> see note" made Excel report
+  the file as damaged. Every value is now written as plain text.
+
 ### Fixed
 - **On phones, the notes under a chart wrap inside the card.** A long note, such as the one explaining
   the edge bins of a distribution, ran past the card's edge and was cut off mid-sentence.

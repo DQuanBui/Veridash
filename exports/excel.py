@@ -29,6 +29,19 @@ TEAL = "#0D9488"
 PALETTE = ["#0D9488", "#6366F1", "#F59E0B", "#EC4899", "#0EA5E9", "#84CC16", "#8B5CF6", "#F97316"]
 
 
+# Everything in the report is data, never an instruction to Excel. By default xlsxwriter turns
+# a string that starts with "=" into a formula and one that looks like a link into a hyperlink.
+# A cell from the uploaded file such as "=cmd|' /C calc'!A0" would then run when the report is
+# opened, and harmless text such as "=> see note" makes Excel report the file as damaged.
+WORKBOOK_OPTIONS = {
+    "in_memory": True,
+    "nan_inf_to_errors": True,
+    "remove_timezone": True,
+    "strings_to_formulas": False,
+    "strings_to_urls": False,
+}
+
+
 def _sheet_name(index: int, title: str, used: set[str]) -> str:
     base = re.sub(r"[\[\]:*?/\\]", "", f"{index:02d} {title}")[:31].strip()
     name, n = base, 2
@@ -291,7 +304,7 @@ def _data_sheet(wb: xlsxwriter.Workbook, analysis: Analysis, fmt: _Formats) -> N
 def build_excel(analysis: Analysis, insights: Insights | None = None) -> bytes:
     """Build the Excel report and return its bytes (never touches disk)."""
     buffer = io.BytesIO()
-    wb = xlsxwriter.Workbook(buffer, {"in_memory": True, "nan_inf_to_errors": True, "remove_timezone": True})
+    wb = xlsxwriter.Workbook(buffer, WORKBOOK_OPTIONS)
     wb.set_properties({"title": f"Veridash report: {analysis.name}", "author": "Veridash"})
     fmt = _Formats(wb)
     _summary_sheet(wb, analysis, insights or analysis.rule_insights, fmt)
