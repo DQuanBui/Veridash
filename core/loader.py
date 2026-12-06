@@ -165,6 +165,9 @@ def clean_columns(columns: list[object]) -> list[str]:
     return cleaned
 
 
+_TOTAL_LABEL = re.compile(r"(?i)(grand\s+|sub\s?|sum\s+)?totals?\s*:?|sum\s*:?|overall\s*:?")
+
+
 def _looks_like_number(value: str) -> bool:
     return bool(re.fullmatch(r"[-+$€£(]*\d[\d,.\s]*%?\)?", value.strip()))
 
@@ -198,6 +201,38 @@ def find_header_row(rows: list[list[object]]) -> int:
         named = [j for j, name in enumerate(row) if name]
         return i if any(_looks_like_number(r[j]) for r in below for j in named) else 0
     return 0
+
+
+def drop_total_row(df: pd.DataFrame) -> tuple[pd.DataFrame, bool]:
+    """Remove a closing "Total" row so it is not added to the rows it sums.
+
+    Exports often end with a row labelled Total or Grand total. Left in, it doubles every sum
+    and shows up as a group of its own. The row is removed only when it is the last one, one
+    of its cells is such a label, and at least one column really does hold the sum of the
+    rows above it (within half a percent, to allow for rounding).
+
+    Returns:
+        The frame, and whether a row was removed.
+    """
+    if len(df) < 3:
+        return df, False
+    last = df.iloc[-1]
+    if not any(isinstance(v, str) and _TOTAL_LABEL.fullmatch(v.strip()) for v in last):
+        return df, False
+    for name in df.columns:
+        column = df[name]
+        if pd.api.types.is_bool_dtype(column) or pd.api.types.is_datetime64_any_dtype(column):
+            continue
+        if not pd.api.types.is_numeric_dtype(column):
+            column = column.astype("string").str.replace(r"[$€£¥,%\s]", "", regex=True)
+        numbers = pd.to_numeric(column, errors="coerce")
+        total, rest = numbers.iloc[-1], numbers.iloc[:-1]
+        if pd.isna(total) or rest.notna().sum() < 2:
+            continue
+        above = float(rest.sum())
+        if above != 0 and abs(float(total) - above) <= 0.005 * abs(above):
+            return df.iloc[:-1].reset_index(drop=True), True
+    return df, False
 
 
 def _skip_csv_preamble(text: str, delimiter: str) -> tuple[str, int]:
@@ -390,6 +425,9 @@ def load_file(data: bytes, filename: str, sheet: str | None = None) -> LoadedFil
             f"notes. The column names come from row {skipped + 1}."
         )
     df, renamed = _validate_frame(raw)
+    df, total_dropped = drop_total_row(df)
+    if total_dropped:
+        notes.append("Left out the last row: it is a total of the rows above and would have been counted twice.")
     if renamed:
         notes.append("Some column names were cleaned (trimmed, renamed or de-duplicated).")
 

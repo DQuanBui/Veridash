@@ -8,7 +8,14 @@ import pandas as pd
 import pytest
 
 from core import loader
-from core.loader import LoadError, clean_columns, find_header_row, load_file, sniff_delimiter
+from core.loader import (
+    LoadError,
+    clean_columns,
+    drop_total_row,
+    find_header_row,
+    load_file,
+    sniff_delimiter,
+)
 
 
 def _xlsx_bytes(sheets: dict[str, pd.DataFrame]) -> bytes:
@@ -177,6 +184,51 @@ def test_reads_xlsx_and_lists_sheets():
     second = load_file(data, "book.xlsx", sheet="Costs")
     assert list(second.df.columns) == ["b"]
     assert second.file_hash != lf.file_hash
+
+
+_ROWS = "".join(f"r{i % 4},{i},{i * 2.5}\n" for i in range(1, 31))  # units sum to 465, revenue to 1162.5
+
+
+@pytest.mark.parametrize(
+    "total",
+    ["Total,465,1162.5", "Grand Total,465,1162.50", "TOTAL:,465,", "total,,1162.5", "Sum,465,1163", "Totals,465.4,1162.5"],
+)
+def test_a_closing_total_row_is_left_out(total):
+    lf = load_file(f"region,units,revenue\n{_ROWS}{total}\n".encode(), "export.csv")
+    assert len(lf.df) == 30
+    assert lf.df["units"].sum() == 465
+    assert set(lf.df["region"]) == {"r0", "r1", "r2", "r3"}
+    assert "Left out the last row" in " ".join(lf.notes)
+
+
+def test_a_total_row_in_currency_text_is_recognised():
+    rows = "".join(f'r{i},"${i * 1000:,}.00"\n' for i in range(1, 11))
+    lf = load_file(f'region,revenue\n{rows}Total,"$55,000.00"\n'.encode(), "export.csv")
+    assert len(lf.df) == 10
+
+
+@pytest.mark.parametrize(
+    "last",
+    [
+        "Total,12,30",  # labelled Total, but the numbers are not the sum: an ordinary row
+        "r1,465,1162.5",  # the sum, but not labelled
+        "Totally new,465,1162.5",  # the label must be the whole cell
+    ],
+)
+def test_rows_that_only_look_like_totals_are_kept(last):
+    lf = load_file(f"region,units,revenue\n{_ROWS}{last}\n".encode(), "export.csv")
+    assert len(lf.df) == 31
+    assert not any("Left out" in note for note in lf.notes)
+
+
+def test_a_total_row_in_the_middle_is_kept():
+    lf = load_file(f"region,units,revenue\nTotal,465,1162.5\n{_ROWS}".encode(), "export.csv")
+    assert len(lf.df) == 31
+
+
+def test_drop_total_row_needs_rows_to_sum():
+    df = pd.DataFrame({"region": ["a", "Total"], "units": [5, 5]})
+    assert drop_total_row(df)[1] is False
 
 
 def _workbook_with_cover() -> bytes:
