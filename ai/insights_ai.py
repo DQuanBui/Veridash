@@ -3,14 +3,17 @@
 The model receives only the fact pack (schema + aggregated, code-computed
 facts). It is asked to *select and explain* those facts, cite their IDs and
 phrase recommendations as hypotheses. It never receives raw rows and is told
-never to calculate new numbers; the fact-checker verifies that afterwards.
+never to calculate new numbers; the fact-checker verifies that afterwards,
+and a draft that fails the check is sent back once with the checker's verdict.
 """
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from ai.client import AIError, GeminiClient
+from ai.factcheck import NumberClaim, fact_check
 from core.facts import FactPack
 from core.formatting import plural
 from core.insights_rules import Insights, Recommendation, Statement
@@ -147,15 +150,69 @@ def parse_insights(payload: dict[str, Any], pack: FactPack, model: str) -> Insig
     return insights
 
 
+def build_correction_prompt(pack: FactPack, payload: dict[str, Any], unverified: list[NumberClaim]) -> str:
+    """Ask for a rewrite of ``payload`` that fixes the numbers the fact-check could not match.
+
+    Like the first prompt it carries only the fact pack, plus the model's own previous answer
+    and the checker's verdict on each failed number.
+    """
+    problems = "\n".join(f'- "{c.raw}": {c.reason or "no fact in the pack has this value"}' for c in unverified)
+    return (
+        "A checker compared every number in your previous answer with the fact pack. "
+        "These numbers did not match:\n" + problems + "\n"
+        "Rewrite the answer in the same JSON structure. For each of those numbers, either replace it with "
+        'the right figure copied from a fact\'s "display" string, or remove the claim if no fact supports '
+        "it. Do not calculate a replacement. Keep everything that was already correct.\n"
+        "PREVIOUS ANSWER (JSON):\n" + json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n"
+        "FACT PACK (JSON):\n" + pack.to_json()
+    )
+
+
+def _corrected(
+    client: GeminiClient, pack: FactPack, payload: dict[str, Any], first: Insights, language: str
+) -> Insights:
+    """Send a draft with unverified numbers back once. Returns the better of the two versions.
+
+    The rewrite is kept only if it has fewer unverified numbers than the draft; if the second
+    call fails, or there is no budget left for it, the draft stands and its numbers stay flagged.
+    """
+    before = fact_check(first.texts(), pack).unverified
+    if not before or client.calls_left <= 0:
+        return first
+    try:
+        rewrite = client.generate_json(build_correction_prompt(pack, payload, before), INSIGHTS_SCHEMA,
+                                       system_prompt(language))
+        second = parse_insights(rewrite, pack, client.model)
+    except AIError:
+        return first
+    after = fact_check(second.texts(), pack).unverified
+    if len(after) >= len(before):
+        return first
+    second.language = first.language
+    outcome = (
+        "Every number in the rewrite checks out." if not after
+        else f"{plural(len(after), 'number')} in the rewrite still could not be matched and "
+             f"{'is' if len(after) == 1 else 'are'} underlined below."
+    )
+    note = (f"The first draft had {plural(len(before), 'number')} that did not match the data, so Gemini was "
+            f"asked to correct it. {outcome}")
+    second.notice = f"{second.notice} {note}" if second.notice else note
+    return second
+
+
 def generate_ai_insights(
     client: GeminiClient, pack: FactPack, fallback: Insights, language: str = DEFAULT_LANGUAGE
 ) -> Insights:
-    """Ask Gemini for insights; on any failure return ``fallback`` with a notice."""
+    """Ask Gemini for insights; on any failure return ``fallback`` with a notice.
+
+    A draft whose numbers do not all pass the fact-check is sent back once for correction
+    (see :func:`_corrected`), which uses one more of the session's AI calls.
+    """
     try:
         payload = client.generate_json(build_prompt(pack), INSIGHTS_SCHEMA, system_prompt(language))
         insights = parse_insights(payload, pack, client.model)
         insights.language = language if language in LANGUAGES else DEFAULT_LANGUAGE
-        return insights
+        return _corrected(client, pack, payload, insights, language)
     except AIError as exc:
         reason = str(exc)
     except Exception:  # defensive: never let AI break the page

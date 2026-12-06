@@ -11,6 +11,10 @@ versions follow [Semantic Versioning](https://semver.org/).
   once it covers four weeks, with a dotted line for the overall average. A month that is still running
   is left out, the insights name the strongest and weakest, and with only two years the chart says the
   pattern is a hint, not a rule. The benchmark recomputes these figures with pandas as well.
+- **AI insights that fail the fact-check are sent back once.** When Gemini's draft contains numbers
+  that do not match the data, it is returned with the checker's verdict on each one and asked to
+  correct or drop them. The rewrite is used only if it has fewer unverified numbers, and a note says
+  what happened. This uses one more AI call, and only when a draft fails.
 - **Reports with a title above the table load as they are.** A title, a date line or blank rows above
   the header row are skipped in CSV and Excel files, and a note says which row the column names came
   from. Before, the title became the only column name, or the file was rejected for having uneven rows.

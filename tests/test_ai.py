@@ -9,7 +9,12 @@ import pytest
 
 from ai.client import CALLS_KEY, AIError, GeminiClient, retry_after
 from ai.factcheck import fact_check
-from ai.insights_ai import build_prompt, generate_ai_insights, parse_insights
+from ai.insights_ai import (
+    build_correction_prompt,
+    build_prompt,
+    generate_ai_insights,
+    parse_insights,
+)
 from core.pipeline import analyze, prepare
 from core.samples import EXAMPLES
 
@@ -175,6 +180,73 @@ def test_fallback_on_error(retail):
     assert result.source == "rules"
     assert "unavailable" in result.notice
     assert result.summary == retail.rule_insights.summary
+
+
+def _clean_payload(analysis) -> dict:
+    payload = _payload(analysis)
+    payload["caveats"] = ["Duplicates exist.", "Growth next year is not something this file can show."]
+    return payload
+
+
+def test_a_draft_with_unverified_numbers_is_sent_back_once(retail):
+    """The first draft invents 12.5%; the rewrite drops it, so the rewrite is what the visitor sees."""
+    client, models = make_client([json.dumps(_payload(retail)), json.dumps(_clean_payload(retail))])
+    insights = generate_ai_insights(client, retail.facts, retail.rule_insights)
+    assert insights.source == "ai"
+    assert models.calls == 2 and client.calls_used == 2
+    assert not fact_check(insights.texts(), retail.facts).unverified
+    assert "first draft had 1 number that did not match" in insights.notice
+    assert "Every number in the rewrite checks out." in insights.notice
+    assert "citation referred to facts that do not exist" in insights.notice  # the earlier notice is kept
+
+
+def test_a_clean_draft_is_not_sent_back(retail):
+    client, models = make_client([json.dumps(_clean_payload(retail))])
+    insights = generate_ai_insights(client, retail.facts, retail.rule_insights)
+    assert models.calls == 1 and client.calls_used == 1
+    assert "first draft" not in (insights.notice or "")
+
+
+def test_a_rewrite_that_is_no_better_is_thrown_away(retail):
+    worse = _payload(retail)
+    worse["caveats"] = ["Revenue may grow 12.5% next year.", "Costs could fall 31.7%."]
+    client, models = make_client([json.dumps(_payload(retail)), json.dumps(worse)])
+    insights = generate_ai_insights(client, retail.facts, retail.rule_insights)
+    assert models.calls == 2
+    assert [c.raw for c in fact_check(insights.texts(), retail.facts).unverified] == ["12.5%"]  # the draft stands
+    assert "first draft" not in (insights.notice or "")
+
+
+def test_a_partly_fixed_rewrite_says_what_is_left(retail):
+    draft = _payload(retail)
+    draft["caveats"] = ["Revenue may grow 12.5% next year.", "Costs could fall 31.7%."]
+    client, _ = make_client([json.dumps(draft), json.dumps(_payload(retail))])
+    insights = generate_ai_insights(client, retail.facts, retail.rule_insights)
+    assert "first draft had 2 numbers" in insights.notice
+    assert "1 number in the rewrite still could not be matched and is underlined below." in insights.notice
+
+
+def test_the_draft_stands_when_the_correction_cannot_be_made(retail):
+    # The second call fails: keep the AI draft with its number flagged, and do not charge for the failure.
+    client, models = make_client([json.dumps(_payload(retail)), FakeError(403)])
+    insights = generate_ai_insights(client, retail.facts, retail.rule_insights)
+    assert insights.source == "ai" and models.calls == 2 and client.calls_used == 1
+    # No budget left for a second call: it is not attempted.
+    client, models = make_client([json.dumps(_payload(retail))], max_calls=1)
+    insights = generate_ai_insights(client, retail.facts, retail.rule_insights)
+    assert insights.source == "ai" and models.calls == 1
+
+
+def test_correction_prompt_names_each_failed_number_and_carries_only_facts(retail):
+    first = parse_insights(_payload(retail), retail.facts, "test-model")
+    unverified = fact_check(first.texts(), retail.facts).unverified
+    prompt = build_correction_prompt(retail.facts, _payload(retail), unverified)
+    assert '- "12.5%": no fact in the pack has this value' in prompt
+    assert "Do not calculate a replacement" in prompt
+    assert "Revenue may grow 12.5% next year." in prompt  # its own previous answer
+    assert retail.facts.to_json() in prompt
+    raw_dates = retail.profile.df["date"].dt.strftime("%Y-%m-%d").unique()[:50]
+    assert [d for d in raw_dates if d in prompt and d not in ("2023-01-01", "2024-12-31")] == []
 
 
 def test_prompt_contains_no_raw_rows(retail):

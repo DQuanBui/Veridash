@@ -157,8 +157,9 @@ def render(analysis: Analysis, cache_key: str) -> None:
         with left:
             if cached is None:
                 st.markdown(
-                    "**AI insights are available.** Gemini will read only the fact pack (schema and "
-                    "aggregated results) and every number it writes will be fact-checked."
+                    "**AI insights are available.** Gemini reads only the fact pack (schema and aggregated "
+                    "results). Every number it writes is fact-checked, and a draft with numbers that do "
+                    "not match is sent back once to be corrected."
                 )
             elif failed:
                 st.markdown(
