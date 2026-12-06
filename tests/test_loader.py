@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 
 from core import loader
-from core.loader import LoadError, clean_columns, load_file, sniff_delimiter
+from core.loader import LoadError, clean_columns, find_header_row, load_file, sniff_delimiter
 
 
 def _xlsx_bytes(sheets: dict[str, pd.DataFrame]) -> bytes:
@@ -88,6 +88,85 @@ def test_utf16_and_utf32_are_read(codec, mark):
 def test_broken_utf16_gets_a_clear_error():
     with pytest.raises(LoadError, match="CSV UTF-8"):
         load_file(b"\xff\xfe" + "a,b\n1,2\n".encode("utf-16-le") + b"\x00\xd8", "bad.csv")
+
+
+_TABLE = "region,units,revenue\n" + "".join(f"r{i % 4},{i},{i * 10}\n" for i in range(30))
+
+
+@pytest.mark.parametrize(
+    ("preamble", "skipped"),
+    [
+        ("Quarterly sales report,,\nGenerated 2024-01-05,,\n,,\n", 3),  # as Excel saves a titled sheet
+        ("Quarterly sales report\nGenerated 2024-01-05\n\n", 3),  # as a reporting tool writes it
+        ("Sales report, Q1 2024\n\n", 2),  # a title that contains the delimiter
+        ('"Sales report\nfor the board",,\n', 2),  # a quoted title that spans two lines
+    ],
+)
+def test_title_rows_above_the_header_are_skipped(preamble, skipped):
+    lf = load_file((preamble + _TABLE).encode(), "report.csv")
+    assert list(lf.df.columns) == ["region", "units", "revenue"]
+    assert len(lf.df) == 30
+    assert lf.df["revenue"].sum() == sum(i * 10 for i in range(30))
+    assert f"Skipped {skipped} rows above the header" in " ".join(lf.notes)
+    assert f"row {skipped + 1}" in " ".join(lf.notes)
+
+
+def test_title_rows_are_skipped_with_other_delimiters():
+    lf = load_file(("Verkaufsbericht\n\n" + _TABLE.replace(",", ";")).encode(), "bericht.csv")
+    assert list(lf.df.columns) == ["region", "units", "revenue"]
+    assert lf.delimiter == ";"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        _TABLE,
+        ",units,revenue\n" + "".join(f"r{i},{i},{i}\n" for i in range(10)),  # an unnamed first column
+        "Title,,\n\na,b,c\n" + "".join(f"x{i},y{i},z{i}\n" for i in range(10)),  # no numbers to confirm a header
+        "city,\nParis,5\nRome,7\n",  # too narrow to tell a title from a header
+    ],
+)
+def test_ordinary_files_keep_their_first_row_as_the_header(text):
+    lf = load_file(text.encode(), "plain.csv")
+    assert not any("Skipped" in note for note in lf.notes)
+    assert lf.df.columns[1] in ("units", "column_2")
+
+
+@pytest.mark.parametrize(
+    ("rows", "expected"),
+    [
+        ([["Report"], [], ["a", "b", "c"], ["x", "1", "2"]], 2),
+        ([["a", "b", "c"], ["x", "1", "2"]], 0),
+        ([["Report", "", ""], ["x", "1", "2"], ["y", "3", "4"]], 0),  # the first full row is data
+        ([["Report", None, float("nan")], ["a", "b", "c"], ["x", 1, 2.5]], 1),  # cells as Excel gives them
+        ([], 0),
+        ([[], []], 0),
+    ],
+)
+def test_find_header_row(rows, expected):
+    assert find_header_row(rows) == expected
+
+
+def test_title_rows_in_excel_are_skipped_and_types_survive():
+    from openpyxl import Workbook
+
+    book = Workbook()
+    sheet = book.active
+    sheet.append(["Quarterly sales report"])
+    sheet.append(["Generated", pd.Timestamp("2024-01-05").to_pydatetime()])
+    sheet.append([])
+    sheet.append(["region", "units", "revenue", "sold_on"])
+    for i in range(12):
+        sheet.append([f"r{i % 3}", i, i * 1.5, (pd.Timestamp("2024-01-01") + pd.Timedelta(days=i)).to_pydatetime()])
+    buf = io.BytesIO()
+    book.save(buf)
+
+    lf = load_file(buf.getvalue(), "report.xlsx")
+    assert list(lf.df.columns) == ["region", "units", "revenue", "sold_on"]
+    assert len(lf.df) == 12
+    assert lf.df["units"].sum() == sum(range(12))
+    assert pd.api.types.is_datetime64_any_dtype(lf.df["sold_on"])
+    assert "Skipped 3 rows above the header" in " ".join(lf.notes)
 
 
 def test_reads_xlsx_and_lists_sheets():

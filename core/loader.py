@@ -35,6 +35,9 @@ ENCODING_LABELS = {
     "latin-1": "Latin-1 (Western European)",
 }
 DELIMITERS = ",;\t|"
+# How far down a title block may push the header row, and how many rows are read to find it.
+MAX_PREAMBLE_ROWS = 15
+HEADER_SCAN_ROWS = 50
 CSV_EXTENSIONS = (".csv", ".txt", ".tsv")
 EXCEL_EXTENSIONS = (".xlsx", ".xls")
 SUPPORTED_EXTENSIONS = CSV_EXTENSIONS + EXCEL_EXTENSIONS
@@ -164,6 +167,57 @@ def _looks_like_number(value: str) -> bool:
     return bool(re.fullmatch(r"[-+$€£(]*\d[\d,.\s]*%?\)?", value.strip()))
 
 
+def find_header_row(rows: list[list[object]]) -> int:
+    """Index of the header row when a title or notes sit above the table, otherwise 0.
+
+    Reports exported from other tools often start with a title, a date and a blank line.
+    Those rows are narrower than the table or at most half filled. The first fuller row is
+    taken as the header only when it is as wide as the table, holds no numbers, and a row
+    just below it has a number under one of its names. Anything less certain returns 0, so
+    an ordinary file is read exactly as before.
+
+    Args:
+        rows: The first rows of the file, each a list of cell values.
+    """
+    cells = [["" if not isinstance(c, str) and pd.isna(c) else str(c).strip() for c in row] for row in rows]
+    widths = [len(row) for row in cells if any(row)]
+    if not widths:
+        return 0
+    width = max(set(widths), key=widths.count)
+    if width < 3:
+        return 0
+    for i, row in enumerate(cells[: MAX_PREAMBLE_ROWS + 1]):
+        filled = sum(1 for c in row if c)
+        if len(row) < width or 2 * filled <= width:
+            continue  # blank, a title or a note
+        if i == 0 or len(row) != width or any(_looks_like_number(c) for c in row if c):
+            return 0
+        below = [r for r in cells[i + 1 : i + 6] if len(r) == width]
+        named = [j for j, name in enumerate(row) if name]
+        return i if any(_looks_like_number(r[j]) for r in below for j in named) else 0
+    return 0
+
+
+def _skip_csv_preamble(text: str, delimiter: str) -> tuple[str, int]:
+    """Drop the lines above the header row of a CSV. Returns ``(text, lines_dropped)``."""
+    rows: list[list[object]] = []
+    starts: list[int] = []  # physical line on which each record begins
+    reader = csv.reader(io.StringIO(text), delimiter=delimiter, skipinitialspace=True)
+    try:
+        while len(rows) < HEADER_SCAN_ROWS:
+            starts.append(reader.line_num)
+            rows.append(next(reader))
+    except (StopIteration, csv.Error):
+        pass
+    header = find_header_row(rows)
+    if header == 0:
+        return text, 0
+    stream = io.StringIO(text)
+    for _ in range(starts[header]):
+        stream.readline()
+    return text[stream.tell():], starts[header]
+
+
 def _validate_frame(df: pd.DataFrame) -> tuple[pd.DataFrame, bool]:
     """Apply shape checks shared by CSV and Excel inputs.
 
@@ -193,10 +247,11 @@ def _validate_frame(df: pd.DataFrame) -> tuple[pd.DataFrame, bool]:
     return df.reset_index(drop=True), before != list(df.columns)
 
 
-def read_csv_bytes(data: bytes) -> tuple[pd.DataFrame, str, str]:
-    """Parse CSV bytes. Returns ``(df, encoding, delimiter)``."""
+def read_csv_bytes(data: bytes) -> tuple[pd.DataFrame, str, str, int]:
+    """Parse CSV bytes. Returns ``(df, encoding, delimiter, lines_skipped_above_header)``."""
     text, encoding = decode_text(data)
     delimiter = sniff_delimiter(text)
+    text, skipped = _skip_csv_preamble(text, delimiter)
     try:
         df = pd.read_csv(
             io.StringIO(text),
@@ -213,7 +268,7 @@ def read_csv_bytes(data: bytes) -> tuple[pd.DataFrame, str, str]:
             "Some rows have more or fewer values than there are columns, often because a value contains a comma. "
             "Save the file again from Excel as CSV, which puts quotes around such values."
         ) from exc
-    return df, encoding, delimiter
+    return df, encoding, delimiter, skipped
 
 
 def list_excel_sheets(data: bytes, filename: str) -> list[str]:
@@ -229,17 +284,32 @@ def _excel_engine(filename: str) -> str:
     return "xlrd" if _extension(filename) == ".xls" else "openpyxl"
 
 
-def read_excel_bytes(data: bytes, filename: str, sheet: str | None = None) -> tuple[pd.DataFrame, str, list[str]]:
-    """Parse one sheet of an Excel workbook. Returns ``(df, sheet, sheet_names)``."""
+def read_excel_bytes(
+    data: bytes, filename: str, sheet: str | None = None
+) -> tuple[pd.DataFrame, str, list[str], int]:
+    """Parse one sheet of an Excel workbook.
+
+    Returns ``(df, sheet, sheet_names, rows_skipped_above_header)``.
+    """
     sheets = list_excel_sheets(data, filename)
     if not sheets:
         raise LoadError("The workbook has no sheets.")
     chosen = sheet if sheet in sheets else sheets[0]
+    engine = _excel_engine(filename)
+    skipped = 0
     try:
-        df = pd.read_excel(io.BytesIO(data), sheet_name=chosen, engine=_excel_engine(filename))
+        df = pd.read_excel(io.BytesIO(data), sheet_name=chosen, engine=engine)
+        unnamed = sum(str(c).startswith("Unnamed: ") for c in df.columns)
+        if df.shape[1] >= 3 and 2 * unnamed >= df.shape[1]:
+            # Most of the first row is empty: probably a title. Look for the real header below it.
+            top = pd.read_excel(io.BytesIO(data), sheet_name=chosen, engine=engine, header=None,
+                                nrows=HEADER_SCAN_ROWS)
+            skipped = find_header_row(top.to_numpy().tolist())
+            if skipped:
+                df = pd.read_excel(io.BytesIO(data), sheet_name=chosen, engine=engine, header=skipped)
     except Exception as exc:
         raise LoadError(f"Sheet '{chosen}' could not be read. Pick another sheet, or save it as a CSV file.") from exc
-    return df, chosen, sheets
+    return df, chosen, sheets, skipped
 
 
 def load_file(data: bytes, filename: str, sheet: str | None = None) -> LoadedFile:
@@ -260,12 +330,12 @@ def load_file(data: bytes, filename: str, sheet: str | None = None) -> LoadedFil
 
     notes: list[str] = []
     if ext in EXCEL_EXTENSIONS:
-        raw, chosen, sheets = read_excel_bytes(data, filename, sheet)
+        raw, chosen, sheets, skipped = read_excel_bytes(data, filename, sheet)
         encoding = delimiter = None
         if len(sheets) > 1:
             notes.append(f"Workbook has {len(sheets)} sheets; analyzing '{chosen}'.")
     else:
-        raw, encoding, delimiter = read_csv_bytes(data)
+        raw, encoding, delimiter, skipped = read_csv_bytes(data)
         chosen, sheets = None, []
         if encoding in ENCODING_LABELS:
             notes.append(
@@ -275,6 +345,11 @@ def load_file(data: bytes, filename: str, sheet: str | None = None) -> LoadedFil
         if delimiter != ",":
             notes.append(f"Detected delimiter: {'tab' if delimiter == chr(9) else repr(delimiter)}.")
 
+    if skipped:
+        notes.append(
+            f"Skipped {skipped} {'row' if skipped == 1 else 'rows'} above the header, such as a title or "
+            f"notes. The column names come from row {skipped + 1}."
+        )
     df, renamed = _validate_frame(raw)
     if renamed:
         notes.append("Some column names were cleaned (trimmed, renamed or de-duplicated).")

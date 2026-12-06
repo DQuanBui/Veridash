@@ -5,6 +5,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Reports with a title above the table load as they are.** A title, a date line or blank rows above
+  the header row are skipped in CSV and Excel files, and a note says which row the column names came
+  from. Before, the title became the only column name, or the file was rejected for having uneven rows.
+
 ### Fixed
 - **Files that are not saved as UTF-8 read correctly.** A plain CSV from Excel on Windows keeps its curly
   quotes, dashes and euro signs (they became invisible control characters), and Excel's Unicode Text
