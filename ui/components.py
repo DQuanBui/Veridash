@@ -138,7 +138,7 @@ def chart_card(
 ) -> None:
     """Card with a title, one computed insight sentence and a body callback."""
     with st.container(key=f"card_{key}"):
-        _md(f'<p class="vd-chart-title">{esc(title)}</p>')
+        _md(f'<p class="vd-chart-title" role="heading" aria-level="3">{esc(title)}</p>')
         _md(f'<p class="vd-chart-insight">{esc(insight)}</p>')
         notes = list(notes)
         if notes:

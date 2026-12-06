@@ -22,7 +22,7 @@ def _stem(name: str) -> str:
 
 
 def _export_card(title: str, text: str) -> None:
-    st.markdown(f"<p class='vd-chart-title'>{esc(title)}</p><p class='vd-chart-insight'>{esc(text)}</p>",
+    st.markdown(f"<p class='vd-chart-title' role='heading' aria-level='3'>{esc(title)}</p><p class='vd-chart-insight'>{esc(text)}</p>",
                 unsafe_allow_html=True)
 
 
@@ -39,7 +39,7 @@ def render(analysis: Analysis, cache_key: str) -> None:
         left, right = st.columns([3, 1.2], vertical_alignment="center", gap="medium")
         with left:
             st.markdown(
-                "<p class='vd-chart-title'>Shareable web report <span class='vd-badge teal'>New</span></p>"
+                "<p class='vd-chart-title' role='heading' aria-level='3'>Shareable web report <span class='vd-badge teal'>New</span></p>"
                 "<p class='vd-chart-insight'>One file that opens in any browser, no app needed. Every number in "
                 "the insights links to the fact and SQL behind it.</p>",
                 unsafe_allow_html=True,

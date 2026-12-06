@@ -127,12 +127,12 @@ def render(analysis: Analysis) -> None:
         st.markdown(_checks_table(health), unsafe_allow_html=True)
         st.caption("Formula: score = 100 - sum of capped penalties. See the Guide for details.")
     with right, st.container(key="card_issues"):
-        st.markdown("<p class='vd-chart-title'>Issues</p>", unsafe_allow_html=True)
+        st.markdown("<p class='vd-chart-title' role='heading' aria-level='3'>Issues</p>", unsafe_allow_html=True)
         st.markdown(_issues(health), unsafe_allow_html=True)
 
     st.write("")
     with st.container(key="card_facts"):
-        st.markdown("<p class='vd-chart-title'>Dataset facts</p>", unsafe_allow_html=True)
+        st.markdown("<p class='vd-chart-title' role='heading' aria-level='3'>Dataset facts</p>", unsafe_allow_html=True)
         sel = analysis.selection
         date_range = "No date column"
         if sel.date_col:

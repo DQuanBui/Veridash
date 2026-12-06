@@ -39,7 +39,7 @@ for col, ex in zip(cols, EXAMPLES.values(), strict=True):
     with col, st.container(key=f"card-eqb_example_{ex.key}"):
         st.markdown(
             f"<div class='vd-exhead'><span class='vd-icon'>{icon(ex.icon)}</span>"
-            f"<p class='vd-chart-title' style='font-size:18px'>{esc(ex.title)}</p></div>"
+            f"<p class='vd-chart-title' role='heading' aria-level='3' style='font-size:18px'>{esc(ex.title)}</p></div>"
             + sparkline_svg(example_trend(ex.key), f"Trend of the {ex.title} example")
             + f"<div class='vd-badges' style='margin-top:12px'>{badge_html(ex.file_kind + ' file', 'slate')}"
             f"{badge_html(f'Health grade {health.grade}', 'teal')}</div>"
@@ -77,7 +77,7 @@ for col, cx in zip(pair_cols, COMPARE_EXAMPLES.values(), strict=True):
     with col, st.container(key=f"card-eqb_cmpex_{cx.key}"):
         st.markdown(
             f"<div class='vd-exhead'><span class='vd-icon'>{icon(icon_name)}</span>"
-            f"<p class='vd-chart-title' style='font-size:18px'>{esc(cx.title)}</p></div>"
+            f"<p class='vd-chart-title' role='heading' aria-level='3' style='font-size:18px'>{esc(cx.title)}</p></div>"
             f"<p class='vd-chart-insight'>{esc(blurb)}</p>"
             f"<div class='vd-badges' style='margin-top:10px'>{badge_html(cx.before_name, 'slate')}"
             f"<span style='color:var(--vd-muted)'>→</span>{badge_html(cx.after_name, 'teal')}</div>",

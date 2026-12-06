@@ -80,23 +80,23 @@ def render_insights(insights: Insights, pack: FactPack) -> FactCheckReport:
         )
 
     with st.container(key="card_summary"):
-        st.markdown("<p class='vd-chart-title'>Executive summary</p>", unsafe_allow_html=True)
+        st.markdown("<p class='vd-chart-title' role='heading' aria-level='3'>Executive summary</p>", unsafe_allow_html=True)
         st.markdown("".join(_item(s.text, s.fact_ids, pack, report, show) for s in insights.summary),
                     unsafe_allow_html=True)
     st.write("")
     left, right = st.columns(2, gap="medium")
     with left, st.container(key="card_findings"):
-        st.markdown("<p class='vd-chart-title'>Key findings</p>", unsafe_allow_html=True)
+        st.markdown("<p class='vd-chart-title' role='heading' aria-level='3'>Key findings</p>", unsafe_allow_html=True)
         st.markdown("".join(_item(s.text, s.fact_ids, pack, report, show) for s in insights.findings),
                     unsafe_allow_html=True)
     with right, st.container(key="card_caveats"):
-        st.markdown("<p class='vd-chart-title'>Data caveats</p>", unsafe_allow_html=True)
+        st.markdown("<p class='vd-chart-title' role='heading' aria-level='3'>Data caveats</p>", unsafe_allow_html=True)
         st.markdown(
             "".join(f"<div class='vd-insight'><div class='txt'>{_text(c, report)}</div></div>" for c in insights.caveats),
             unsafe_allow_html=True,
         )
     st.write("")
-    st.markdown("<p class='vd-chart-title'>Recommendations to test</p>", unsafe_allow_html=True)
+    st.markdown("<p class='vd-chart-title' role='heading' aria-level='3'>Recommendations to test</p>", unsafe_allow_html=True)
     st.caption("Each one is a hypothesis: what supports it, and how you could confirm it.")
     recs = insights.recommendations
     for start in range(0, len(recs), 2):
@@ -203,7 +203,7 @@ def check_any_text(pack: FactPack, cache_key: str) -> None:
     """Fact-check text written elsewhere (a colleague's report, an AI chat) against this file."""
     with st.container(key="card_check_text"):
         st.markdown(
-            "<p class='vd-chart-title'>Check someone else's numbers</p>"
+            "<p class='vd-chart-title' role='heading' aria-level='3'>Check someone else's numbers</p>"
             "<p class='vd-chart-insight'>Paste a paragraph from a report, an email or an AI chat about this file. "
             "Every number is checked against what Veridash computed, including its direction and which group "
             "it belongs to. No key needed, and nothing is sent anywhere.</p>",

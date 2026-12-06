@@ -85,7 +85,7 @@ def _empty_state() -> None:
     left, right = st.columns([1.2, 1], gap="large")
     with left, st.container(key="card_start"):
         st.markdown(
-            "<p class='vd-chart-title'>Upload a file</p>"
+            "<p class='vd-chart-title' role='heading' aria-level='3'>Upload a file</p>"
             f"<p class='vd-chart-insight'>CSV or Excel, up to {MAX_FILE_MB} MB. It stays in memory and is never "
             "stored.</p>",
             unsafe_allow_html=True,
@@ -98,7 +98,7 @@ def _empty_state() -> None:
             unsafe_allow_html=True,
         )
     with right:
-        st.markdown("<p class='vd-chart-title' style='margin-bottom:10px'>Or open an example</p>",
+        st.markdown("<p class='vd-chart-title' role='heading' aria-level='3' style='margin-bottom:10px'>Or open an example</p>",
                     unsafe_allow_html=True)
         for ex in EXAMPLES.values():
             with st.container(key=f"card_exrow_{ex.key}"):
@@ -201,7 +201,9 @@ def _file_bar(source: Source, analysis, sheets: list[str], sheet_key: str) -> No
             badge_html(f"Metric: {pretty(analysis.selection.metric or 'records')}", "indigo"),
         ]
         st.markdown(
-            f"<div class='vd-filebar'><span class='name'>{esc(source.name)}</span>{''.join(parts)}</div>",
+            # The file name is the page's heading once a file is open; the cards below are level 3.
+            f"<div class='vd-filebar'><span class='name' role='heading' aria-level='2'>{esc(source.name)}</span>"
+            f"{''.join(parts)}</div>",
             unsafe_allow_html=True,
         )
     with mid:

@@ -22,7 +22,7 @@ STARTER_KEY = "vd_starter_pick"
 def _render_result(res: AskResult, key: str) -> None:
     with st.container(key=f"card_ask_{key}"):
         if res.question:
-            st.markdown(f"<p class='vd-chart-title'>{esc(res.question)}</p>", unsafe_allow_html=True)
+            st.markdown(f"<p class='vd-chart-title' role='heading' aria-level='3'>{esc(res.question)}</p>", unsafe_allow_html=True)
         if res.explanation:
             st.markdown(f"<p class='vd-chart-insight'>{esc(res.explanation)}</p>", unsafe_allow_html=True)
         if res.sql:
@@ -123,7 +123,7 @@ def render(analysis: Analysis, file_key: str) -> None:
     if history:
         st.write("")
         head, clear = st.columns([4, 1.2], vertical_alignment="center")
-        head.markdown(f"<p class='vd-chart-title'>Answers <span class='vd-count'>{len(history)}</span></p>"
+        head.markdown(f"<p class='vd-chart-title' role='heading' aria-level='3'>Answers <span class='vd-count'>{len(history)}</span></p>"
                       "<p class='vd-chart-insight'>Newest first. The last five for this file are kept for this "
                       "session.</p>", unsafe_allow_html=True)
         clear.button("Clear answers", key=f"vd_ask_clear_{file_key}", icon=":material/delete_sweep:",

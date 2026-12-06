@@ -296,6 +296,16 @@ def test_a_rate_limited_ai_request_falls_back_and_offers_to_try_again(monkeypatc
     assert not retry.disabled
 
 
+def test_an_open_file_has_headings_a_screen_reader_can_jump_between():
+    at = _app().run()
+    at.switch_page("views/analyze.py").run()
+    at.button(key="start_retail").click().run()
+    html = " ".join(m.value for m in at.markdown)
+    assert "role='heading' aria-level='2'>retail_sales.csv</span>" in html  # the file is the page heading
+    titles = html.count("vd-chart-title")
+    assert titles >= 15 and html.count("aria-level='3'") + html.count('aria-level="3"') == titles
+
+
 def test_each_chart_offers_its_data_as_csv():
     at = _app().run()
     at.switch_page("views/analyze.py").run()

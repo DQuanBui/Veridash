@@ -109,7 +109,7 @@ def render(analysis: Analysis) -> None:
     """Render the preview and the profile."""
     profile = analysis.profile
     df = profile.df
-    st.markdown("<p class='vd-chart-title'>Preview</p>", unsafe_allow_html=True)
+    st.markdown("<p class='vd-chart-title' role='heading' aria-level='3'>Preview</p>", unsafe_allow_html=True)
     term = st.text_input("Search all columns", placeholder="Type to filter rows, for example a product or region",
                          key="vd_search", label_visibility="collapsed")
     view = df
@@ -149,6 +149,6 @@ def render(analysis: Analysis) -> None:
         )
 
     st.write("")
-    st.markdown("<p class='vd-chart-title'>Column profile</p>", unsafe_allow_html=True)
+    st.markdown("<p class='vd-chart-title' role='heading' aria-level='3'>Column profile</p>", unsafe_allow_html=True)
     st.caption("Detected type, completeness and a short summary for every column. ID columns are excluded from charts.")
     st.markdown(profile_table_html(profile.columns), unsafe_allow_html=True)

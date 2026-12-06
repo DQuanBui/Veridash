@@ -126,7 +126,7 @@ def _summary(c: Comparison) -> None:
     with st.container(key="card_cmp_summary"):
         st.markdown(
             "<div style='display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap'>"
-            "<p class='vd-chart-title' style='margin:0'>What changed</p>"
+            "<p class='vd-chart-title' role='heading' aria-level='3' style='margin:0'>What changed</p>"
             f"{verified_badge_html(report.verified, report.total)}</div>"
             + "".join(
                 f"<div class='vd-insight vd-sumline'><span class='vd-icon' aria-hidden='true'>"
@@ -141,7 +141,7 @@ def _summary(c: Comparison) -> None:
 def _columns_card(c: Comparison) -> None:
     cols = c.columns
     with st.container(key="card-eq_cmp_columns"):
-        st.markdown("<p class='vd-chart-title'>Columns</p>", unsafe_allow_html=True)
+        st.markdown("<p class='vd-chart-title' role='heading' aria-level='3'>Columns</p>", unsafe_allow_html=True)
         if cols.unchanged:
             st.markdown(f"<p class='vd-chart-insight'>The same {len(cols.common)} columns, with the same types, "
                         "in both files.</p>", unsafe_allow_html=True)
@@ -158,7 +158,7 @@ def _columns_card(c: Comparison) -> None:
             st.caption("Only columns in both files with the same type are compared.")
         r = c.records
         if r is not None:
-            st.markdown(f"<p class='vd-chart-title' style='margin-top:14px'>Records, matched on {esc(r.id_col)}</p>",
+            st.markdown(f"<p class='vd-chart-title' role='heading' aria-level='3' style='margin-top:14px'>Records, matched on {esc(r.id_col)}</p>",
                         unsafe_allow_html=True)
             a, b, k = st.columns(3, gap="small")
             a.metric("New", f"{r.added:,}")
@@ -175,7 +175,7 @@ def _columns_card(c: Comparison) -> None:
         m = c.metric
         if not m.groups.empty and m.group_col:
             kind = m.selection.value_kind
-            st.markdown(f"<p class='vd-chart-title' style='margin-top:14px'>Before and after, by "
+            st.markdown(f"<p class='vd-chart-title' role='heading' aria-level='3' style='margin-top:14px'>Before and after, by "
                         f"{esc(pretty(m.group_col).lower())}</p>", unsafe_allow_html=True)
             st.dataframe(
                 [{pretty(m.group_col): g.label, "Before": fmt_value(g.before, kind), "After": fmt_value(g.after, kind),
@@ -188,13 +188,13 @@ def _chart_card(c: Comparison) -> None:
     spec = c.chart()
     with st.container(key="card-eq_cmp_chart"):
         if spec is None:
-            st.markdown("<p class='vd-chart-title'>Where the change came from</p>"
+            st.markdown("<p class='vd-chart-title' role='heading' aria-level='3'>Where the change came from</p>"
                         "<p class='vd-chart-insight'>No shared grouping column, or no group changed.</p>",
                         unsafe_allow_html=True)
             sql_expander(c.metric.sql)
             return
         group = pretty(c.metric.group_col).lower()
-        st.markdown(f"<p class='vd-chart-title'>{esc(spec.title)}</p><p class='vd-chart-insight'>"
+        st.markdown(f"<p class='vd-chart-title' role='heading' aria-level='3'>{esc(spec.title)}</p><p class='vd-chart-insight'>"
                     f"Each {esc(group)} that moved, from the before file to the after file, largest first.</p>",
                     unsafe_allow_html=True)
         st.plotly_chart(figure_for(spec), theme=None, config=PLOTLY_CONFIG, key="cmp_chart")

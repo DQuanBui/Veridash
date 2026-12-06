@@ -69,7 +69,7 @@ st.caption(
 st.write("")
 with st.container(key="card_bench_factcheck"):
     st.markdown(
-        "<p class='vd-chart-title'>Fact-check: planted errors caught</p>"
+        "<p class='vd-chart-title' role='heading' aria-level='3'>Fact-check: planted errors caught</p>"
         "<p class='vd-chart-insight'>Each headline number in the examples is written into a sentence, then "
         "corrupted in six ways. A planted error counts as caught when its number is flagged.</p>"
         + "".join(_meter(row["title"], row["example"], row["flagged"], row["cases"]) for row in fc["corrupt"]),
@@ -98,7 +98,7 @@ with left, st.container(key="card-eq_bench_sql"):
         for c in sg["categories"]
     ) + "</ul>"
     st.markdown(
-        "<p class='vd-chart-title'>Ask your data: harmful queries blocked</p>"
+        "<p class='vd-chart-title' role='heading' aria-level='3'>Ask your data: harmful queries blocked</p>"
         "<p class='vd-chart-insight'>SQL written by the AI or typed by a visitor passes a guard, then runs in "
         f"a locked sandbox. With the guard switched off, the sandbox alone still blocked "
         f"{sg['sandbox_blocked']} of {sg['sandbox_attacks']} file, network, extension and setting attacks.</p>"
@@ -115,7 +115,7 @@ with left, st.container(key="card-eq_bench_sql"):
         )
 with right, st.container(key="card-eq_bench_cross"):
     st.markdown(
-        "<p class='vd-chart-title'>Every number, computed twice</p>"
+        "<p class='vd-chart-title' role='heading' aria-level='3'>Every number, computed twice</p>"
         "<p class='vd-chart-insight'>Charts and KPIs come from DuckDB SQL. The benchmark rebuilds them with "
         "plain pandas, without any SQL, and compares the two.</p>"
         + "".join(_meter(d["dataset"], "", d["matched"], d["checked"]) for d in cc["datasets"]),
@@ -124,7 +124,7 @@ with right, st.container(key="card-eq_bench_cross"):
     st.caption("Covered: counts, KPIs, trends, rankings, shares, the change breakdown, typical months, rates, "
                "medians, correlations and both Compare examples.")
     st.markdown(
-        "<p class='vd-chart-title' style='margin-top:18px'>Safe queries still work</p>"
+        "<p class='vd-chart-title' role='heading' aria-level='3' style='margin-top:18px'>Safe queries still work</p>"
         "<p class='vd-chart-insight'>Blocking is easy if you block everything. These ordinary questions, some "
         "with words like DROP inside text, must still run.</p>"
         + _meter("Harmless queries ran",

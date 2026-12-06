@@ -20,6 +20,9 @@ versions follow [Semantic Versioning](https://semver.org/).
   from. Before, the title became the only column name, or the file was rejected for having uneven rows.
 
 ### Changed
+- **Screen readers can move between sections.** With a file open, the Analyze page offered no headings
+  at all, because every card title was a styled paragraph. The file name is now announced as the page
+  heading and each card title as a heading below it, on every page, with no change to how they look.
 - **Large files load about three times faster.** Working out what each column holds took most of the
   time: on a 300,000-row file, loading fell from 7.7 to 2.6 seconds. The checks now run on whole columns
   at once, and a column of names or notes is recognised from a sample instead of being cleaned cell by
