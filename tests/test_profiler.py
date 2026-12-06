@@ -7,7 +7,13 @@ import pandas as pd
 import pytest
 
 from core.pipeline import prepare
-from core.profiler import ColType, parse_numeric, profile_dataframe, uses_decimal_comma
+from core.profiler import (
+    ColType,
+    is_day_first,
+    parse_numeric,
+    profile_dataframe,
+    uses_decimal_comma,
+)
 
 
 def _types(df: pd.DataFrame) -> dict[str, ColType]:
@@ -92,6 +98,54 @@ def test_decimal_comma_column_is_flagged_and_explained():
     assert not prepared.profile.get("qty").decimal_comma
     assert prepared.profile.df["price"].sum() == pytest.approx(sum(i + 0.5 for i in range(1, 31)))
     assert any("price uses a decimal comma" in note for note in prepared.loaded.notes)
+
+
+def test_day_first_dates_are_read_the_same_way_in_every_row():
+    """13/06 can only be 13 June, so 05/06 in the same column is 5 June, not 6 May."""
+    days = ["05/06/2024", "13/06/2024", "25/06/2024", "01/07/2024", "12/07/2024"] * 6
+    prof = profile_dataframe(pd.DataFrame({"order_date": days, "v": range(30)}))
+    col = prof.get("order_date")
+    assert col.col_type == ColType.DATE
+    assert col.day_first
+    assert prof.df["order_date"].head(5).dt.strftime("%Y-%m-%d").tolist() == [
+        "2024-06-05", "2024-06-13", "2024-06-25", "2024-07-01", "2024-07-12",
+    ]
+    assert prof.df["order_date"].max() == pd.Timestamp("2024-07-12")
+
+
+@pytest.mark.parametrize(
+    ("values", "expected"),
+    [
+        (["05/06/2024", "06/13/2024", "06/25/2024"], False),  # month first: 13 and 25 are days
+        (["05/06/2024", "07/08/2024", "01/02/2024"], False),  # nothing above 12, keep month first
+        (["13/06/2024", "06/13/2024"], False),  # contradictory
+        (["2024-06-13", "2024-06-05"], False),  # ISO dates are never day first
+        (["13.06.2024", "5.6.24"], True),
+        (["13-06-2024 14:30", "05-06-2024 09:00"], True),
+    ],
+)
+def test_is_day_first(values, expected):
+    assert is_day_first(pd.Series(values, dtype="string")) is expected
+
+
+def test_iso_dates_in_a_day_first_column_keep_their_order():
+    days = ["13/06/2024", "05/06/2024", "2024-06-05", "25/06/2024"] * 6
+    parsed = profile_dataframe(pd.DataFrame({"d": days})).df["d"]
+    assert parsed.head(4).dt.strftime("%Y-%m-%d").tolist() == ["2024-06-13", "2024-06-05", "2024-06-05", "2024-06-25"]
+
+
+def test_month_first_dates_are_unchanged_and_not_flagged():
+    days = ["06/05/2024", "06/13/2024", "06/25/2024"] * 8
+    prof = profile_dataframe(pd.DataFrame({"d": days}))
+    assert not prof.get("d").day_first
+    assert prof.df["d"].iloc[0] == pd.Timestamp("2024-06-05")
+
+
+def test_day_first_note_is_shown_under_the_file_name():
+    rows = "\n".join(f"{day:02d}/03/2024,{day}" for day in range(1, 29))
+    prepared = prepare(f"sold_on,units\n{rows}".encode(), "march.csv")
+    assert any("sold_on is written day first" in note for note in prepared.loaded.notes)
+    assert prepared.profile.get("sold_on").stats["span_days"] == 27
 
 
 def test_currency_strings_become_numbers_in_typed_frame():

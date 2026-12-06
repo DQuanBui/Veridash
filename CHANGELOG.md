@@ -14,6 +14,9 @@ versions follow [Semantic Versioning](https://semver.org/).
   12.5 and 1234.56. They used to lose the comma and come out ten to a thousand times too large. The
   column is judged as a whole, so 1,234 in an English-style file is still one thousand two hundred, and
   a note under the file name says which columns were read this way.
+- **Day-first dates are read the same way in every row.** In a column written as 13/06/2024, the value
+  05/06/2024 was read as 6 May while its neighbours were read as June, which scrambled trends without
+  any warning. The column now decides, and a note says when dates were read day first.
 
 ## [1.7.0] - 2026-11-14
 

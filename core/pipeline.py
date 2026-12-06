@@ -76,6 +76,12 @@ def reading_notes(profile: Profile) -> list[str]:
             f"{join_names(commas)} {'uses' if len(commas) == 1 else 'use'} a decimal comma, "
             "so 1.234,56 was read as 1234.56."
         )
+    day_first = [c.name for c in profile.columns if c.day_first]
+    if day_first:
+        notes.append(
+            f"{join_names(day_first)} {'is' if len(day_first) == 1 else 'are'} written day first, "
+            "so 05/06/2024 was read as 5 June 2024."
+        )
     return notes
 
 

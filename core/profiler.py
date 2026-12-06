@@ -54,6 +54,8 @@ _COMMA_DECIMAL = re.compile(r"\d+(,\d+)?|\d{1,3}(\.\d{3})+(,\d+)?|,\d+")
 # A column is read with a decimal comma only when this share of its separated numbers can be
 # nothing else, so a single typo cannot flip a column of thousands separators.
 DECIMAL_COMMA_SHARE = 0.1
+# A date written with numbers only, such as 13/06/2024, 5.6.24 or 05-06-2024 (but not 2024-06-05).
+_NUMERIC_DATE = re.compile(r"^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})(?!\d)")
 
 
 @dataclass
@@ -72,6 +74,7 @@ class ColumnProfile:
     n_unparsed: int = 0
     unit: str | None = None
     decimal_comma: bool = False
+    day_first: bool = False
     stats: dict[str, float] = field(default_factory=dict)
     top_values: list[tuple[str, int]] = field(default_factory=list)
     examples: list[str] = field(default_factory=list)
@@ -160,25 +163,52 @@ def _parse_numeric(series: pd.Series) -> tuple[pd.Series, float, str | None, boo
     return values, ratio, unit, decimal_comma
 
 
+def is_day_first(text: pd.Series) -> bool:
+    """Whether numeric dates such as ``13/06/2024`` put the day before the month.
+
+    ``05/06/2024`` alone could be 6 May or 5 June. The column settles it: day first when some
+    first number is above 12 and no second number is. With no such value, or with both, the
+    month-first reading is kept.
+    """
+    parts = text.str.extract(_NUMERIC_DATE)
+    first = pd.to_numeric(parts[0], errors="coerce")
+    second = pd.to_numeric(parts[1], errors="coerce")
+    return bool((first > 12).any() and not (second > 12).any())
+
+
 def parse_dates(series: pd.Series) -> tuple[pd.Series | None, float]:
     """Parse date-like strings. Returns ``(datetimes, parse_ratio)`` or ``(None, 0)``."""
+    parsed, ratio, _ = _parse_dates(series)
+    return parsed, ratio
+
+
+def _parse_dates(series: pd.Series) -> tuple[pd.Series | None, float, bool]:
+    """:func:`parse_dates` plus whether the column was read day first."""
     text = series.astype("string").str.strip()
     present = text.dropna()
     present = present[present != ""]
     if present.empty:
-        return None, 0.0
+        return None, 0.0, False
     sample = present.head(500)
     # Dates need a digit and some length; pure numbers are not dates.
     plausible = sample.str.contains(r"\d") & (sample.str.len() >= 6)
     if plausible.mean() < TYPE_THRESHOLD or sample.str.fullmatch(r"[-+]?\d+(\.\d+)?").mean() > 0.5:
-        return None, 0.0
+        return None, 0.0, False
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         if pd.to_datetime(sample, errors="coerce", format="mixed").notna().mean() < MIXED_FLOOR:
-            return None, 0.0
+            return None, 0.0, False
         parsed = pd.to_datetime(text, errors="coerce", format="mixed")
+        day_first = is_day_first(present)
+        if day_first:
+            # Parsed one by one, 13/06 is read day first but 05/06 month first. Re-read the
+            # numeric dates the same way; ISO dates (2024-06-05) must keep their own order.
+            numeric = text.str.match(_NUMERIC_DATE).fillna(False).astype(bool)
+            parsed = parsed.where(
+                ~numeric, pd.to_datetime(text.where(numeric), errors="coerce", format="mixed", dayfirst=True)
+            )
     ratio = float(parsed[text.notna() & (text != "")].notna().mean())
-    return parsed, ratio
+    return parsed, ratio, day_first
 
 
 def _as_boolean(series: pd.Series) -> pd.Series | None:
@@ -254,7 +284,8 @@ def _top_values(series: pd.Series) -> list[tuple[str, int]]:
 def detect_column(name: str, series: pd.Series) -> tuple[ColType, pd.Series, dict[str, Any]]:
     """Detect the type of one column and return ``(type, typed_series, extras)``.
 
-    ``extras`` may contain ``mixed_type``, ``n_unparsed``, ``unit`` and ``decimal_comma``.
+    ``extras`` may contain ``mixed_type``, ``n_unparsed``, ``unit``, ``decimal_comma`` and
+    ``day_first``.
     """
     extras: dict[str, Any] = {}
     non_null = series.dropna()
@@ -290,8 +321,9 @@ def detect_column(name: str, series: pd.Series) -> tuple[ColType, pd.Series, dic
     if num_ratio >= MIXED_FLOOR:
         extras["mixed_type"] = True
 
-    dates, date_ratio = parse_dates(series)
+    dates, date_ratio, day_first = _parse_dates(series)
     if dates is not None and date_ratio >= TYPE_THRESHOLD:
+        extras["day_first"] = day_first
         if date_ratio < 1.0:
             extras["mixed_type"] = True
             extras["n_unparsed"] = int(dates.isna().sum() - series.isna().sum())
@@ -337,6 +369,7 @@ def profile_dataframe(df: pd.DataFrame) -> Profile:
             n_unparsed=int(extras.get("n_unparsed", 0)),
             unit=extras.get("unit"),
             decimal_comma=bool(extras.get("decimal_comma", False)),
+            day_first=bool(extras.get("day_first", False)),
             examples=[str(v) for v in raw.dropna().astype(str).unique()[:3]],
         )
         if col_type == ColType.NUMBER:
