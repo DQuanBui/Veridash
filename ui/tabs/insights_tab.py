@@ -151,12 +151,19 @@ def render(analysis: Analysis, cache_key: str) -> None:
 
     if api_key:
         client = GeminiClient(api_key, resolve_model(), st.session_state)
+        # A failed attempt leaves the rule-based insights in the cache, with the reason as a notice.
+        failed = cached is not None and cached.source != "ai"
         left, mid, right = st.columns([3, 1.2, 1.8], vertical_alignment="bottom")
         with left:
             if cached is None:
                 st.markdown(
                     "**AI insights are available.** Gemini will read only the fact pack (schema and "
                     "aggregated results) and every number it writes will be fact-checked."
+                )
+            elif failed:
+                st.markdown(
+                    "**The AI insights did not come through.** The reason is shown below. The rule-based "
+                    "insights cover the same ground in the meantime."
                 )
             else:
                 st.markdown("**Want them in another language?** Pick one and write them again.")
@@ -167,9 +174,9 @@ def render(analysis: Analysis, cache_key: str) -> None:
             language = st.selectbox("Language", list(LANGUAGES), index=list(LANGUAGES).index(current),
                                     key="vd_ai_language")
         with right:
-            label = "Write AI insights with Gemini" if cached is None else "Write again"
-            go = st.button(label, type="primary" if cached is None else "secondary", width="stretch",
-                           disabled=client.calls_left <= 0)
+            label = "Write AI insights with Gemini" if cached is None else "Try again" if failed else "Write again"
+            go = st.button(label, type="secondary" if cached is not None and not failed else "primary",
+                           width="stretch", disabled=client.calls_left <= 0)
         if go:
             with st.spinner("Gemini is reading the fact pack..."):
                 cache[cache_key] = generate_ai_insights(client, analysis.facts, analysis.rule_insights, language)

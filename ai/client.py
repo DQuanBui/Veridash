@@ -3,8 +3,9 @@
 Responsibilities:
 
 * resolve the API key (sidebar session value first, then ``st.secrets``),
-* enforce a per-session call budget,
-* retry transient failures (429 / 5xx) with exponential backoff,
+* enforce a per-session call budget, charging only for calls that got an answer,
+* retry transient failures (429 / 5xx) with exponential backoff, unless the API asks for a
+  wait too long to sit through,
 * request structured JSON output and parse it,
 * turn SDK errors into short, user-safe messages that never include the key.
 """
@@ -12,7 +13,9 @@ Responsibilities:
 from __future__ import annotations
 
 import json
+import math
 import os
+import re
 import time
 from collections.abc import Callable, MutableMapping
 from typing import Any
@@ -21,6 +24,11 @@ from core.settings import AI_TIMEOUT_S, DEFAULT_GEMINI_MODEL, MAX_AI_CALLS_PER_S
 
 CALLS_KEY = "vd_ai_calls"
 RETRYABLE = {429, 500, 502, 503, 504}
+# A rate limit usually asks for 20 to 60 seconds. Waiting that long would freeze the page, so
+# anything above this is handed back to the visitor, who sees the rule-based insights meanwhile.
+MAX_RETRY_WAIT_S = 8.0
+_RETRY_HINT = re.compile(r"retry(?:Delay)?['\"]?\s*(?:in|:)?\s*['\"]?(\d+(?:\.\d+)?)\s*s\b", re.IGNORECASE)
+_DAILY_QUOTA = re.compile(r"per\s*day", re.IGNORECASE)
 
 
 class AIError(RuntimeError):
@@ -63,6 +71,16 @@ def _default_factory(api_key: str) -> Any:
     return genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=int(AI_TIMEOUT_S * 1000)))
 
 
+def retry_after(exc: Exception) -> float | None:
+    """Seconds a rate-limit error asks the caller to wait, or ``None`` if it does not say.
+
+    Gemini writes it into the message (``Please retry in 26.4s.``) and into the error details
+    (``'retryDelay': '26s'``); both forms are read.
+    """
+    match = _RETRY_HINT.search(str(exc))
+    return float(match.group(1)) if match else None
+
+
 def _friendly(exc: Exception) -> str:
     code = getattr(exc, "code", None)
     if code in (400, 401) and "API key" in str(exc):
@@ -72,6 +90,11 @@ def _friendly(exc: Exception) -> str:
     if code == 404:
         return "The configured Gemini model was not found. Check the GEMINI_MODEL setting."
     if code == 429:
+        if _DAILY_QUOTA.search(str(exc)):
+            return "This key's daily Gemini quota is used up. It resets within a day; another key works right away."
+        wait = retry_after(exc)
+        if wait:
+            return f"Gemini's rate limit was reached. Try again in about {math.ceil(wait / 5) * 5} seconds."
         return "Gemini's rate limit or quota was reached. Try again in a minute."
     if code is not None and code >= 500:
         return "Gemini is temporarily unavailable. Try again shortly."
@@ -123,6 +146,10 @@ class GeminiClient:
     def generate_json(self, prompt: str, schema: dict[str, Any], system: str) -> dict[str, Any]:
         """Send one prompt and return the parsed JSON object.
 
+        A call counts against the session budget only if Gemini answered. One that never got
+        through (rate limit, outage, rejected key) is handed back, so a visitor is not left with
+        fewer calls for something that was not their doing.
+
         Raises:
             AIError: On budget exhaustion, API failure or invalid JSON.
         """
@@ -151,8 +178,11 @@ class GeminiClient:
             except Exception as exc:
                 last_exc = exc
                 code = getattr(exc, "code", None)
-                if code in RETRYABLE and attempt < self._max_retries - 1:
-                    self._sleep(2**attempt)
+                asked = retry_after(exc) if code == 429 else None
+                delay = asked if asked is not None else float(2**attempt)
+                if code in RETRYABLE and attempt < self._max_retries - 1 and delay <= MAX_RETRY_WAIT_S:
+                    self._sleep(delay)
                     continue
+                self._counter[CALLS_KEY] = max(0, self.calls_used - 1)  # no answer, no charge
                 raise AIError(_friendly(exc)) from exc
         raise AIError(_friendly(last_exc or RuntimeError()))  # pragma: no cover

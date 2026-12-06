@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from ai.client import CALLS_KEY, AIError, GeminiClient
+from ai.client import CALLS_KEY, AIError, GeminiClient, retry_after
 from ai.factcheck import fact_check
 from ai.insights_ai import build_prompt, generate_ai_insights, parse_insights
 from core.pipeline import analyze, prepare
@@ -80,6 +80,72 @@ def test_non_retryable_error_is_friendly():
     with pytest.raises(AIError, match="model was not found"):
         client.generate_json("p", {}, "s")
     assert models.calls == 1
+
+
+class RateLimited(FakeError):
+    """A 429 carrying the wait the way Gemini writes it."""
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(429)
+        self.detail = detail
+
+    def __str__(self) -> str:
+        return f"429 RESOURCE_EXHAUSTED. {self.detail}"
+
+
+@pytest.mark.parametrize(
+    ("detail", "seconds"),
+    [
+        ("You exceeded your current quota. Please retry in 26.433s.", 26.433),
+        ("{'@type': 'type.googleapis.com/google.rpc.RetryInfo', 'retryDelay': '41s'}", 41.0),
+        ('{"retryDelay": "7s"}', 7.0),
+        ("Quota exceeded.", None),
+    ],
+)
+def test_retry_after_reads_the_wait_gemini_asks_for(detail, seconds):
+    assert retry_after(RateLimited(detail)) == seconds
+
+
+def test_a_long_rate_limit_fails_fast_and_says_how_long_to_wait():
+    """Sleeping through a 26 second limit would freeze the page; two quick retries cannot work either."""
+    slept: list[float] = []
+    client, models = make_client([RateLimited("Please retry in 26.4s."), json.dumps({"ok": True})])
+    client._sleep = slept.append
+    with pytest.raises(AIError, match="Try again in about 30 seconds"):
+        client.generate_json("p", {}, "s")
+    assert models.calls == 1 and slept == []
+
+
+def test_a_short_rate_limit_waits_exactly_as_long_as_asked():
+    slept: list[float] = []
+    client, models = make_client([RateLimited("Please retry in 3.5s."), json.dumps({"ok": True})])
+    client._sleep = slept.append
+    assert client.generate_json("p", {}, "s") == {"ok": True}
+    assert slept == [3.5] and models.calls == 2
+
+
+def test_a_used_up_daily_quota_is_named_as_such():
+    quota = "Quota exceeded for metric: generate_content_free_tier_requests, limit: 50, quotaId: GenerateRequestsPerDayPerProjectPerModel-FreeTier. Please retry in 40s."
+    client, _ = make_client([RateLimited(quota)])
+    with pytest.raises(AIError, match="daily Gemini quota is used up"):
+        client.generate_json("p", {}, "s")
+
+
+@pytest.mark.parametrize("outcomes", [[FakeError(500)] * 3, [RateLimited("Please retry in 60s.")], [FakeError(403)]])
+def test_a_call_that_never_got_an_answer_is_not_charged(outcomes):
+    counter = {CALLS_KEY: 4}
+    client, _ = make_client(outcomes, counter=counter)
+    with pytest.raises(AIError):
+        client.generate_json("p", {}, "s")
+    assert counter[CALLS_KEY] == 4 and client.calls_left == 6
+
+
+def test_an_answer_that_cannot_be_used_is_still_charged():
+    counter = {CALLS_KEY: 4}
+    client, _ = make_client(["not json"], counter=counter)
+    with pytest.raises(AIError):
+        client.generate_json("p", {}, "s")
+    assert counter[CALLS_KEY] == 5  # Gemini did the work, so it counts
 
 
 def test_session_budget_enforced():

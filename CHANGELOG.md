@@ -15,6 +15,13 @@ versions follow [Semantic Versioning](https://semver.org/).
   the header row are skipped in CSV and Excel files, and a note says which row the column names came
   from. Before, the title became the only column name, or the file was rejected for having uneven rows.
 
+### Changed
+- **A busy or unreachable Gemini costs nothing and says what to do.** When the rate limit is hit, the
+  message gives the wait Gemini asked for ("Try again in about 30 seconds") or says the daily quota is
+  used up, instead of pausing the page for retries that could not work. A request that never got an
+  answer no longer uses up one of the session's AI calls, and the Insights tab says the AI insights did
+  not come through and offers Try again, with the rule-based insights shown in the meantime.
+
 ### Security
 - **The Excel report never turns text from your file into a formula or a link.** A cell that starts
   with "=" was written as a live formula, so a value such as `=cmd|' /C calc'!A0` in an uploaded file

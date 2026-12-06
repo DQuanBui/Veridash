@@ -273,6 +273,29 @@ def test_a_file_of_label_numbers_counts_records_and_still_lets_you_pick():
     assert any("Metric: Year" in m.value for m in at.markdown)
 
 
+def test_a_rate_limited_ai_request_falls_back_and_offers_to_try_again(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key-never-sent")
+    at = _app().run()
+    # The first run in a process reloads the project's modules (ui.freshness), so the client is
+    # patched only now: patched earlier, the app would import a fresh, unpatched copy.
+    from ai.client import AIError, GeminiClient
+
+    def rate_limited(*_args):
+        raise AIError("Gemini's rate limit was reached. Try again in about 30 seconds.")
+
+    monkeypatch.setattr(GeminiClient, "generate_json", rate_limited)
+    at.switch_page("views/analyze.py").run()
+    at.button(key="start_retail").click().run()
+    next(b for b in at.button if b.label == "Write AI insights with Gemini").click().run()
+    assert not at.exception, at.exception
+    html = " ".join(m.value for m in at.markdown)
+    assert "The AI insights did not come through." in html
+    assert "Try again in about 30 seconds. Showing rule-based insights instead." in html
+    assert "Rule-based" in html and "Verified numbers: " in html  # the page still has its insights
+    retry = next(b for b in at.button if b.label == "Try again")
+    assert not retry.disabled
+
+
 def test_each_chart_offers_its_data_as_csv():
     at = _app().run()
     at.switch_page("views/analyze.py").run()
