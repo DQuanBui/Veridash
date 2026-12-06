@@ -18,6 +18,8 @@ Each section ends with where the decision lives in the code.
 13. [Checking which group a number belongs to](#13-checking-which-group-a-number-belongs-to)
 14. [A web report with no JavaScript](#14-a-web-report-with-no-javascript)
 15. [Comparing two files in one stacked table](#15-comparing-two-files-in-one-stacked-table)
+16. [Reading a messy file only as far as it can be proved](#16-reading-a-messy-file-only-as-far-as-it-can-be-proved)
+17. [Sending a failed draft back once](#17-sending-a-failed-draft-back-once)
 
 ---
 
@@ -332,3 +334,50 @@ of the numbers. Both are listed so the user can see why.
 
 **In the code.** `core/compare.py`, `views/compare.py`, `exports/compare_csv.py` and `tests/test_compare.py`; the
 pandas cross-check in `bench/crosscheck.py` recomputes both Compare examples.
+
+## 16. Reading a messy file only as far as it can be proved
+
+**Context.** Real exports are not tidy. They open with a title, end with a Total row, write 1.234,56 for a
+number and 05/06/2024 for a date that may be May or June. Each of these silently changes the totals: a stripped
+decimal comma makes a column ten to a thousand times too large, a Total row doubles every sum, and dates parsed
+one by one put a third of a day-first column in the wrong month.
+
+**Decision.** Every such reading has to be settled by the file itself, and is reported when it is used. A column
+is read with a decimal comma only if no value needs a decimal point and at least a tenth of its separated values
+can be written no other way. Dates are read day first only if some first number is above 12 and no second number
+is. A row is taken as the header only if it holds no numbers and a row just below has a number under one of its
+names. A closing row is dropped as a total only if it is labelled as one and a column really holds the sum of
+the rows above. When the file does not settle the question, the long-standing reading is kept. Each choice
+appears as a note under the file name, so the user can see it and disagree.
+
+**Alternatives considered.** *Asking the user for a locale* (one more question before the first result, and most
+users do not know what their export tool wrote), *guessing from the delimiter or the browser language* (a
+semicolon file can still hold English-style numbers), or *letting the AI clean the file* (it would have to see
+the rows, and its changes could not be verified).
+
+**Trade-off.** A column in which every value is ambiguous, such as 1,234 with no decimals anywhere, keeps the
+English reading even in a European file. The Guide lists this under Limitations.
+
+**In the code.** `core/loader.py` (`find_header_row`, `drop_total_row`, `decode_text`) and `core/profiler.py`
+(`uses_decimal_comma`, `is_day_first`), with the notes assembled in `core/pipeline.py`. `tests/test_loader.py`
+and `tests/test_profiler.py` cover both the cases that are read and the look-alikes that are left alone.
+
+## 17. Sending a failed draft back once
+
+**Context.** The fact-check tells the reader which of the AI's numbers do not match the data, and why. Leaving
+it at that hands the reader a problem the checker already understands.
+
+**Decision.** A draft with unverified numbers is returned to the model once, with the verdict on each number and
+an instruction to replace it with a figure from the fact pack or drop the claim, never to calculate one. The
+rewrite goes through the same fact-check and is used only if it has fewer unverified numbers; a note says how
+many the draft had. If the second call fails or the session has no calls left, the draft stands with its
+numbers flagged.
+
+**Alternatives considered.** *Deleting the offending sentences* (hides that the model made something up, and can
+remove the sentence's valid point) or *retrying until clean* (unbounded cost, and a model that keeps failing
+should be shown as failing).
+
+**Trade-off.** One extra AI call, and only when a draft fails. The check remains the judge: the loop cannot make
+an unverified number look verified.
+
+**In the code.** `ai/insights_ai.py` (`_corrected`, `build_correction_prompt`) and `tests/test_ai.py`.

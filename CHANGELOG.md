@@ -3,7 +3,7 @@
 Notable changes to Veridash. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.8.0] - 2026-12-06
 
 ### Added
 - **A typical year, or a typical week.** For totals and counts with a date column, a new chart shows the

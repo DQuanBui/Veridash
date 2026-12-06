@@ -170,9 +170,9 @@ new values. Every push to `main` redeploys automatically.
 | Port 8501 is already in use | `streamlit run app.py --server.port 8502` |
 | "The Gemini API key was rejected" | Check the key in Google AI Studio and that it has no extra spaces or quotes. |
 | "The configured Gemini model was not found" | The model was renamed or retired. Set `GEMINI_MODEL` to a current model name. |
-| "Gemini's rate limit or quota was reached" | Wait a minute, or use a key with higher limits. Rule-based insights keep working. |
+| "Gemini's rate limit was reached. Try again in about 30 seconds" | Wait as long as the message says, or use a key with higher limits. Rule-based insights keep working and the failed request is not counted. |
 | "This session has used its 10 AI calls" | Reload the page to start a new session, or raise `MAX_AI_CALLS_PER_SESSION`. |
-| A number column shows as text | More than 10% of its values are not numbers. Clean stray text such as "N/A" or "TBD". |
-| Dates are read in the wrong order | Ambiguous dates are read month first. Use ISO dates (2024-03-31) where possible. |
+| A number column shows as text | More than 10% of its values are not numbers, not counting gaps typed as "-", "N/A" or "TBD". Remove other text, such as units inside the cells. |
+| Dates are read in the wrong order | A column is read day first when one of its dates has a day above 12. If every date is ambiguous it is read month first; use ISO dates (2024-03-31) to be sure. |
 | `.xls` files fail to open | Make sure `xlrd` is installed (`pip install -r requirements.txt`). |
 | Old results after editing code | Press `C` in the app (or use the menu) to clear the cache, then rerun. |

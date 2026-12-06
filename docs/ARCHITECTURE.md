@@ -53,12 +53,16 @@ flowchart TD
 
 1. **Input.** The uploaded file (or an example) is read into `st.session_state` as bytes. Nothing is written to
    disk. A SHA-256 fingerprint of the bytes (plus the sheet name) becomes the cache key.
-2. **Load** (`core/loader.py`). CSV bytes are decoded with utf-8, utf-8-sig or latin-1, the delimiter is sniffed,
-   and column names are trimmed and de-duplicated. Excel files are read with openpyxl or xlrd, with a sheet
-   picker for multi-sheet workbooks. Size, row and column limits produce clear `LoadError` messages.
+2. **Load** (`core/loader.py`). CSV bytes are decoded by byte-order mark, then as UTF-8, UTF-16, Windows-1252
+   or Latin-1; the delimiter is sniffed, and column names are trimmed and de-duplicated. Excel files are read
+   with openpyxl or xlrd, opening the first sheet that holds a table, with a sheet picker for the rest. Title
+   rows above the header and a closing total row are left out, and each such choice is recorded as a note
+   shown under the file name. Size, row and column limits produce clear `LoadError` messages.
 3. **Profile** (`core/profiler.py`). Each column is classified as number, date, category, boolean, text or id.
    Currency, percent and accounting formats are parsed into numbers; date strings into datetimes; yes/no into
-   booleans. The result is a *typed* DataFrame that every later step queries, plus per-column statistics.
+   booleans. Decimal commas and day-first dates are decided per column. Patterns run on whole columns through
+   Arrow, and a long column is judged on a sample first. The result is a *typed* DataFrame that every later
+   step queries, plus per-column statistics.
 4. **Health** (`core/health.py`). Five weighted, capped checks produce the score, grade and issues.
 5. **Select** (`core/recommender.py`). The primary metric, aggregation (SUM or AVG), date column, grain and
    categories are chosen from priority lists and data shape; sidebar overrides win.

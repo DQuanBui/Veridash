@@ -67,7 +67,11 @@ exports for Excel, PDF and Power BI. A second file can be compared with the firs
   high share of outliers, each capped so no single problem dominates.
 - **Plain-English issues:** every issue has a severity, a "why it matters" line and a practical "how to fix"
   step with Excel and Power Query pointers, also included in the Excel and PDF reports.
-- **Smart parsing:** currency, percentages and accounting negatives such as (123) are read as numbers.
+- **Smart parsing:** currency, percentages and accounting negatives such as (123) are read as numbers, and so
+  are decimal commas (1.234,56) and day-first dates (13/06/2024) when the column settles which is meant.
+- **Reads exports as they come:** a title above the header row, a closing Total row, an empty first sheet,
+  gaps typed as "-" or "N/A" and files saved as Windows-1252 or UTF-16 are handled, and a note under the
+  file name says what was done.
 - **Take the clean data with you:** the Data tab downloads the cleaned data (or just the rows matching a
   search) and a data dictionary describing every column.
 - **See gaps at a glance:** the column profile shows how complete each column is as a small bar.
@@ -78,7 +82,8 @@ exports for Excel, PDF and Power BI. A second file can be compared with the firs
   spread by group, a correlation heatmap and a scatter of the strongest pair.
 - **One-sentence insights:** each chart states what it shows, using numbers from its own query.
 - **"How this was calculated":** every chart and KPI shows the exact SQL that ran and the table it returned.
-- **Adjustable:** the primary metric, date column and date grain can be changed at any time.
+- **Adjustable:** the primary metric, date column and date grain can be changed at any time. A year, a
+  postcode or an order number is never picked as the metric automatically.
 - **Readable at a glance:** changes in the headline numbers are green with an up arrow or red with a down
   arrow, and the main total carries a small trend line.
 - **Light and dark mode:** the app follows the visitor's system setting, with color-blind-safe chart palettes validated for both.
@@ -93,7 +98,10 @@ exports for Excel, PDF and Power BI. A second file can be compared with the firs
   number must belong to the group named next to it ("Electronics comes to $209.1K" fails when that is Apparel's).
 - **Eight languages:** AI insights can be written in English, Spanish, French, German, Portuguese, Italian, Dutch
   or Vietnamese. Numbers keep one format in every language, so the fact-check works the same way.
-- **Works without a key:** rule-based insights with the same structure are always available.
+- **Self-correcting:** a draft whose numbers do not all pass the fact-check is sent back once with the
+  checker's verdict, and the rewrite is used only if it is cleaner.
+- **Works without a key:** rule-based insights with the same structure are always available, and they take
+  over with a plain explanation when Gemini is busy or unreachable.
 - **Copy as plain text:** the insights in tidy headings and bullets, ready to paste into an email.
 - **Check anyone's numbers:** paste a paragraph from a colleague's report or an AI chat, and every number in it
   is checked against the file, with the reason for any that fail.
@@ -109,7 +117,8 @@ exports for Excel, PDF and Power BI. A second file can be compared with the firs
 
 ### Ask your data
 - **Quick questions:** up to five one-click questions built from the columns, such as totals by group, the trend
-  as a table, the largest records and missing values per column. They run plain SQL and need no key.
+  as a table, the records outside the usual range and missing values per column. They run plain SQL and
+  need no key.
 - **Plain-English questions:** Gemini writes a single SQL query, which Veridash validates before running.
 - **Strict safety rules:** read-only queries only, no file access, a row limit and a timeout.
 - **Transparent results:** the SQL, the result table and an automatic chart are shown together. Each answer
@@ -207,6 +216,9 @@ flowchart LR
   wrong group and flipped signs, which led to the checks that now catch them.
 - **A transparent health score.** The score uses one published formula and one set of weights, shown in full in
   the Guide, so a grade can always be explained and challenged.
+- **A messy file is read only as far as it can be proved.** 1,234 or 05/06/2024 can mean two things, so the
+  whole column decides, a Total row is dropped only when it really is the sum, and every such choice is
+  reported under the file name. When the file does not settle it, nothing is guessed.
 
 ## Tech stack
 
@@ -237,8 +249,8 @@ flowchart LR
 
 | Area | What is checked |
 |---|---|
-| File loading | CSV and Excel, encodings, delimiters, empty, headerless and oversized files |
-| Type detection and health | Every column type, currency and percent parsing, scoring formula, caps and grades |
+| File loading | CSV and Excel, encodings, delimiters, title rows, total rows, sheet choice, empty, headerless and oversized files |
+| Type detection and health | Every column type, currency, percent, decimal-comma and day-first parsing, long columns typed like short ones, scoring formula, caps and grades |
 | Charts and KPIs | Every recommended query runs, returns data and matches an independent calculation |
 | Fact-checking | Verified, unverified and rounding cases, signs and directions, group labels, years and dates |
 | Query safety | Writes, multiple statements, file access and blocked functions are all rejected |
@@ -246,7 +258,7 @@ flowchart LR
 | Comparison | Column, health, metric and record changes, groups missing from one file, rounding, and a fully verified summary |
 | App | Every page renders, all three examples run end to end without a key, and edge-case files do not break |
 
-All 299 automated tests pass on every push (GitHub Actions), and the codebase is lint-clean under Ruff.
+All 549 automated tests pass on every push (GitHub Actions), and the codebase is lint-clean under Ruff.
 
 ### Trust benchmark
 

@@ -45,8 +45,11 @@ with left:
     st.markdown(
         f"""
 - **One row per record** (an order, an employee, a transaction) and one column per field.
-- **One header row** at the top, with no titles, notes or merged cells above it.
+- **One header row.** A title, a date line or blank rows above it are skipped, and a closing Total row is
+  left out so it is not counted twice. Merged cells and two-row headers are not untangled.
 - **One kind of value per column.** Text such as "TBD" in a number column is flagged and treated as missing.
+- **Numbers and dates as you write them.** 1.234,56 and 13/06/2024 are read correctly when the column shows
+  which convention it uses, and a note under the file name says so.
 - **Up to {MAX_FILE_MB} MB:** CSV, XLSX or XLS, up to {MAX_ROWS:,} rows and {MAX_COLUMNS} columns.
 """
     )
@@ -112,7 +115,8 @@ faqs = [
     ("Can I change the main metric or the date grouping?",
      "Yes. Use the sidebar on the Analyze page. Charts, numbers, insights and exports all update together."),
     ("Why was my column read as text instead of numbers?",
-     "Fewer than 90% of its values look like numbers. Clean up stray text such as N/A or TBD and upload again."),
+     "Fewer than 90% of its values look like numbers. Gaps typed as a dash, N/A or TBD do not count against "
+     "that, so the cause is usually other text, such as units inside the cells. Remove it and upload again."),
     ("Can the insights be in my language?",
      "Yes, with a Gemini key. On the Insights tab, pick Spanish, French, German, Portuguese, Italian, Dutch or "
      "Vietnamese before writing. Numbers keep the same format in every language, so the fact-check still works."),
@@ -178,7 +182,9 @@ with st.expander("How charts are chosen"):
     st.markdown(
         f"""
 - **Main metric:** the first number column matching {", ".join(METRIC_PRIORITY[:8])} and so on. Rates,
-  prices and scores ({", ".join(AVG_HINTS[:5])}...) are averaged; everything else is summed.
+  prices and scores ({", ".join(AVG_HINTS[:5])}...) are averaged; everything else is summed. Numbers that
+  label a row, such as a year, a postcode or an order number, are never chosen; if a file has no other
+  numbers, its records are counted.
 - **Trend** when there is a date column, grouped by day, week, month or quarter depending on the date span.
 - **What drove the latest change:** for totals and counts, how much each group added or removed
   between the last two complete periods. The bars add up to the total change.
@@ -200,9 +206,12 @@ with st.expander("How AI is used and fact-checked"):
    phrase recommendations as ideas to test.
 3. **Every number it writes is checked** against the calculated results, allowing for rounding: "35%" matches
    34.6, but "35.0%" does not. A stated direction must be right ("rose 1.1%" fails for a fall), and a
-   group's number must belong to the group named next to it. Anything unmatched is underlined in red.
-4. **If anything goes wrong,** Veridash falls back to rule-based insights. Each session gets
-   {MAX_AI_CALLS_PER_SESSION} AI calls, and results are reused for the same file.
+   group's number must belong to the group named next to it.
+4. **A draft that fails is sent back once,** with the checker's verdict on each number. The rewrite is
+   used only if it has fewer unmatched numbers; anything still unmatched is underlined in red.
+5. **If anything goes wrong,** Veridash falls back to rule-based insights and says why, for example how
+   long to wait after a rate limit. Each session gets {MAX_AI_CALLS_PER_SESSION} AI calls; a request that
+   never got an answer is not counted, and results are reused for the same file.
 """
     )
 
@@ -240,7 +249,8 @@ with st.expander("Limitations"):
         f"""
 - One tidy table at a time; it does not join files or unpivot layouts. Compare lines up two versions of the
   same table, and a renamed column counts as one removed and one added.
-- Ambiguous dates such as 03/04/2024 are read month first, and European number formats (1.234,56) are not supported.
+- A column where every date could be read either way, such as 03/04/2024 with no day above 12, is read
+  month first; the same goes for 1,234 with no decimals in sight, which is read as a thousand.
 - Correlations and group differences show association, not cause, and are not significance-tested.
 - The fact-check verifies each number, its direction and which group it belongs to, not the reasoning around it.
 - Ask your data returns at most {ASK_MAX_ROWS:,} rows and stops queries after {QUERY_TIMEOUT_S:g} seconds.
