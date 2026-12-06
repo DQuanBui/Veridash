@@ -18,7 +18,7 @@ import pandas as pd
 
 from ai.client import AIError, GeminiClient
 from core.engine import QueryEngine, QueryError, quote_ident, sql_literal
-from core.formatting import pretty
+from core.formatting import fmt_value, metric_kind, plural, pretty
 from core.profiler import ColType, Profile
 from core.recommender import Selection, period_expr
 from core.settings import ASK_MAX_ROWS, CATEGORY_LABELS_FOR_AI
@@ -217,6 +217,7 @@ class Starter:
 
 
 MAX_STARTER_COLUMNS = 15
+OUTLIER_ROWS = 50  # how many unusual records the quick question lists
 
 
 def starter_queries(profile: Profile, selection: Selection) -> list[Starter]:
@@ -252,11 +253,32 @@ def starter_queries(profile: Profile, selection: Selection) -> list[Starter]:
         ))
     if sel.metric:
         m = quote_ident(sel.metric)
-        out.append(Starter(
-            f"10 largest records by {pretty(sel.metric).lower()}",
-            f"SELECT *\nFROM data\nWHERE {m} IS NOT NULL\nORDER BY {m} DESC\nLIMIT 10",
-            "Full rows for the biggest values, useful for spotting outliers.",
-        ))
+        stats = profile.get(sel.metric).stats
+        if stats.get("outliers", 0) > 0:
+            # The health check counts values outside 1.5 x IQR; this lists the rows behind that count.
+            kind = metric_kind(sel.metric, profile.get(sel.metric).unit)
+            low, high = fmt_value(stats["iqr_low"], kind), fmt_value(stats["iqr_high"], kind)
+            # Say only the side that has unusual values: "above $421.99", not "-$189.69 to $421.99".
+            where = (f"above {high}" if stats["min"] >= stats["iqr_low"]
+                     else f"below {low}" if stats["max"] <= stats["iqr_high"] else f"below {low} or above {high}")
+            out.append(Starter(
+                f"Unusual {pretty(sel.metric).lower()} values",
+                "WITH fences AS (\n"
+                f"  SELECT quantile_cont({m}, 0.25) - 1.5 * (quantile_cont({m}, 0.75) - quantile_cont({m}, 0.25)) AS lower_fence,\n"
+                f"         quantile_cont({m}, 0.75) + 1.5 * (quantile_cont({m}, 0.75) - quantile_cont({m}, 0.25)) AS upper_fence\n"
+                "  FROM data\n)\n"
+                f"SELECT data.*\nFROM data, fences\nWHERE {m} < lower_fence OR {m} > upper_fence\n"
+                f"ORDER BY CASE WHEN {m} > upper_fence THEN {m} - upper_fence ELSE lower_fence - {m} END DESC\n"
+                f"LIMIT {OUTLIER_ROWS}",
+                f"The {plural(int(stats['outliers']), 'record')} {where}, outside the usual range by the "
+                f"health check's rule (1.5 x IQR). Furthest out first, up to {OUTLIER_ROWS}.",
+            ))
+        else:
+            out.append(Starter(
+                f"10 largest records by {pretty(sel.metric).lower()}",
+                f"SELECT *\nFROM data\nWHERE {m} IS NOT NULL\nORDER BY {m} DESC\nLIMIT 10",
+                "Full rows for the biggest values. None of them is outside the usual range.",
+            ))
     columns = [col.name for col in profile.columns][:MAX_STARTER_COLUMNS]
     if columns:
         parts = [

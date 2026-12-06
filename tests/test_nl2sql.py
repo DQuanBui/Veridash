@@ -136,6 +136,41 @@ def test_starter_queries_validate_and_run(key):
             assert not res.data.empty
 
 
+@pytest.mark.parametrize("key", list(EXAMPLES))
+def test_outlier_starter_lists_the_rows_the_health_check_counted(key):
+    """Same rule as the profile (1.5 x IQR), so the rows listed are exactly the ones counted."""
+    ex = EXAMPLES[key]
+    analysis = analyze(prepare(ex.read_bytes(), ex.filename))
+    metric = analysis.selection.metric
+    stats = analysis.profile.get(metric).stats
+    starter = next(s for s in starter_queries(analysis.profile, analysis.selection) if s.question.startswith("Unusual"))
+    assert starter.explanation.startswith(f"The {int(stats['outliers']):,} records ")
+    assert ("below" in starter.explanation) == bool(stats["min"] < stats["iqr_low"])  # only the sides that occur
+    assert ("above" in starter.explanation) == bool(stats["max"] > stats["iqr_high"])
+    with QueryEngine(analysis.profile.df) as engine:
+        res = run_validated(engine, starter.sql, starter.question)
+    assert res.error is None, res.error
+    assert len(res.data) == min(50, int(stats["outliers"]))
+    values = res.data[metric]
+    assert ((values < stats["iqr_low"]) | (values > stats["iqr_high"])).all()
+    # Furthest outside the range first.
+    distance = (values - stats["iqr_high"]).where(values > stats["iqr_high"], stats["iqr_low"] - values)
+    assert distance.is_monotonic_decreasing
+    assert list(res.data.columns) == list(analysis.profile.df.columns)  # whole rows, nothing added
+
+
+def test_a_metric_without_outliers_keeps_the_largest_records_question():
+    from core.loader import load_file
+    from core.profiler import profile_dataframe
+    from core.recommender import make_selection
+
+    rows = "".join(f"r{i % 3},{10 + i % 7}\n" for i in range(60))
+    profile = profile_dataframe(load_file(f"region,units\n{rows}".encode(), "even.csv").df)
+    questions = [s.question for s in starter_queries(profile, make_selection(profile))]
+    assert "10 largest records by units" in questions
+    assert not any(q.startswith("Unusual") for q in questions)
+
+
 def test_missing_values_starter_counts_blanks():
     from core.loader import load_file
     from core.profiler import profile_dataframe

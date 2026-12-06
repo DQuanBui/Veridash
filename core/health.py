@@ -74,8 +74,9 @@ FIX = {
     "header instead of the cells, then upload again.",
     "constant_columns": "Usually safe to delete. Keep the column only if it documents the file, such as a "
     "currency or a country.",
-    "outlier_columns": "Sort the column on the Data tab to see the extreme values. Correct typos at the source, "
-    "keep genuine large values and read the median alongside the average.",
+    "outlier_columns": "Under Ask your data, the Unusual values question lists these records for the main metric; "
+    "for another column, sort it on the Data tab. Correct typos at the source, keep genuine large values and "
+    "read the median alongside the average.",
 }
 
 
