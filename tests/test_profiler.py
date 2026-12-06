@@ -6,7 +6,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from core.profiler import ColType, parse_numeric, profile_dataframe
+from core.pipeline import prepare
+from core.profiler import ColType, parse_numeric, profile_dataframe, uses_decimal_comma
 
 
 def _types(df: pd.DataFrame) -> dict[str, ColType]:
@@ -49,6 +50,48 @@ def test_parse_numeric_formats(raw, expected, unit):
     assert ratio == 1.0
     assert values.tolist() == pytest.approx(expected)
     assert got_unit == unit
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (["12,5", "7,25", "100"], [12.5, 7.25, 100.0]),
+        (["1.234,56", "12,00", "0,5"], [1234.56, 12.0, 0.5]),
+        (["€ 1.250,00", "€ 99,90", "(€ 3,50)"], [1250.0, 99.9, -3.5]),
+        (["12,5%", "-0,75%", "3%"], [12.5, -0.75, 3.0]),
+        (["1.234.567", "2,5", "10"], [1234567.0, 2.5, 10.0]),
+    ],
+)
+def test_decimal_comma_numbers(raw, expected):
+    values, ratio, _ = parse_numeric(pd.Series(raw))
+    assert ratio == 1.0
+    assert values.tolist() == pytest.approx(expected)
+    assert uses_decimal_comma(pd.Series(raw, dtype="string"))
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        ["1,234", "5,678", "12"],  # could be either; thousands is the long-standing reading
+        ["1,234.56", "12,5", "3"],  # a decimal point settles it
+        ["2.5", "12,5"],  # both conventions in one column
+        ["1,234"] * 30 + ["1,5"],  # one typo must not turn thousands into decimals
+        ["12", "7", "100"],
+    ],
+)
+def test_thousands_commas_are_not_decimal_commas(raw):
+    assert not uses_decimal_comma(pd.Series(raw, dtype="string"))
+
+
+def test_decimal_comma_column_is_flagged_and_explained():
+    rows = "\n".join(f"item {i};{i},50;{i}" for i in range(1, 31))
+    prepared = prepare(f"name;price;qty\n{rows}".encode(), "prices.csv")
+    price = prepared.profile.get("price")
+    assert price.col_type == ColType.NUMBER
+    assert price.decimal_comma
+    assert not prepared.profile.get("qty").decimal_comma
+    assert prepared.profile.df["price"].sum() == pytest.approx(sum(i + 0.5 for i in range(1, 31)))
+    assert any("price uses a decimal comma" in note for note in prepared.loaded.notes)
 
 
 def test_currency_strings_become_numbers_in_typed_frame():

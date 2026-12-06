@@ -10,6 +10,7 @@ from dataclasses import dataclass, replace
 
 from core.engine import QueryEngine
 from core.facts import FactPack, build_fact_pack
+from core.formatting import join_names
 from core.health import HealthReport, assess_health
 from core.insights_rules import Insights, generate_rule_insights
 from core.loader import LoadedFile, load_file
@@ -62,7 +63,20 @@ def prepare(data: bytes, filename: str, sheet: str | None = None) -> Prepared:
     loaded = load_file(data, filename, sheet)
     profile = profile_dataframe(loaded.df)
     health = assess_health(profile)
-    return Prepared(loaded=replace(loaded, df=profile.df), profile=profile, health=health)
+    notes = [*loaded.notes, *reading_notes(profile)]
+    return Prepared(loaded=replace(loaded, df=profile.df, notes=notes), profile=profile, health=health)
+
+
+def reading_notes(profile: Profile) -> list[str]:
+    """Plain-English notes on choices made while reading the values, shown under the file name."""
+    notes: list[str] = []
+    commas = [c.name for c in profile.columns if c.decimal_comma]
+    if commas:
+        notes.append(
+            f"{join_names(commas)} {'uses' if len(commas) == 1 else 'use'} a decimal comma, "
+            "so 1.234,56 was read as 1234.56."
+        )
+    return notes
 
 
 def analyze(

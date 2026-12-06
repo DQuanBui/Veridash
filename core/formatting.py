@@ -95,6 +95,16 @@ def plural(n: int, word: str, many: str | None = None) -> str:
     return f"{n:,} {word if n == 1 else (many or word + 's')}"
 
 
+def join_names(names: list[str], limit: int = 3) -> str:
+    """List names in a sentence: ``a``, ``a and b``, ``a, b and c``, ``a, b, c and 2 more``."""
+    shown = [str(n) for n in names[:limit]]
+    if len(names) > limit:
+        shown.append(f"{len(names) - limit} more")
+    if len(shown) <= 1:
+        return "".join(shown)
+    return ", ".join(shown[:-1]) + " and " + shown[-1]
+
+
 def pretty(name: str) -> str:
     """Turn a column name into a readable label: ``unit_price`` -> ``Unit price``."""
     text = str(name).replace("_", " ").strip()

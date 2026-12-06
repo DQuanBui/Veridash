@@ -10,6 +10,10 @@ versions follow [Semantic Versioning](https://semver.org/).
   quotes, dashes and euro signs (they became invisible control characters), and Excel's Unicode Text
   (UTF-16) opens instead of loading as one garbled column. A UTF-8 file with a byte-order mark no longer
   shows a technical note.
+- **Numbers written with a decimal comma** (12,5 or 1.234,56, common in European exports) are read as
+  12.5 and 1234.56. They used to lose the comma and come out ten to a thousand times too large. The
+  column is judged as a whole, so 1,234 in an English-style file is still one thousand two hundred, and
+  a note under the file name says which columns were read this way.
 
 ## [1.7.0] - 2026-11-14
 

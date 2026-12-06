@@ -45,6 +45,15 @@ _FALSE = {"false", "no", "n", "f", "0"}
 _ID_NAME = re.compile(r"(?i)(^id$|[_\s\-.]id$|^id[_\s\-.]|_key$|^uuid$|_uuid$)|[a-z]ID$")
 _CURRENCY = re.compile(r"^[(\-+\s]*[$€£¥]|[$€£¥]\s*\)?$")
 _NUM_STRIP = re.compile(r"[$€£¥,%\s()]")
+# Everything around the digits and their separators: signs, currency, percent, brackets, spaces.
+_NUM_WRAP = re.compile(r"[$€£¥%\s()+\-]")
+# The two ways of writing a number. "1,234" and "12" fit both; "12,5" and "1.234,56" only the
+# second, "2.5" and "1,234.56" only the first.
+_POINT_DECIMAL = re.compile(r"\d+(\.\d+)?|\d{1,3}(,\d{3})+(\.\d+)?|\.\d+")
+_COMMA_DECIMAL = re.compile(r"\d+(,\d+)?|\d{1,3}(\.\d{3})+(,\d+)?|,\d+")
+# A column is read with a decimal comma only when this share of its separated numbers can be
+# nothing else, so a single typo cannot flip a column of thousands separators.
+DECIMAL_COMMA_SHARE = 0.1
 
 
 @dataclass
@@ -62,6 +71,7 @@ class ColumnProfile:
     mixed_type: bool = False
     n_unparsed: int = 0
     unit: str | None = None
+    decimal_comma: bool = False
     stats: dict[str, float] = field(default_factory=dict)
     top_values: list[tuple[str, int]] = field(default_factory=list)
     examples: list[str] = field(default_factory=list)
@@ -95,21 +105,51 @@ class Profile:
         return [c.name for c in self.columns if not types or c.col_type in types]
 
 
+def uses_decimal_comma(text: pd.Series) -> bool:
+    """Whether a column of number strings is written the continental way, as in ``1.234,56``.
+
+    ``1,234`` alone is ambiguous, so the column is judged as a whole: no value may need a
+    decimal point (``2.5``, ``1,234.56``), and at least :data:`DECIMAL_COMMA_SHARE` of the
+    values that contain a separator must only make sense with a decimal comma (``12,5``,
+    ``0,75``, ``1.234,56``).
+    """
+    body = text.dropna().str.replace(_NUM_WRAP, "", regex=True)
+    body = body[body.str.contains(r"[.,]", regex=True)]
+    if body.empty:
+        return False
+    point = body.str.fullmatch(_POINT_DECIMAL).astype(bool)
+    comma = body.str.fullmatch(_COMMA_DECIMAL).astype(bool)
+    if (point & ~comma).any():
+        return False
+    return int((comma & ~point).sum()) >= max(1, DECIMAL_COMMA_SHARE * len(body))
+
+
 def parse_numeric(series: pd.Series) -> tuple[pd.Series, float, str | None]:
     """Parse numbers stored as text, including currency, percent and accounting formats.
 
-    Examples that parse: ``"$1,234.50"``, ``"(123)"`` (negative), ``"12.5%"``, ``" 7 "``.
+    Examples that parse: ``"$1,234.50"``, ``"(123)"`` (negative), ``"12.5%"``, ``" 7 "`` and,
+    in a column written with a decimal comma, ``"1.234,56"``.
 
     Returns:
         ``(values, parse_ratio, unit)`` where ``values`` is float with NaN for
         unparseable cells, ``parse_ratio`` is the parseable share of non-empty
         cells and ``unit`` is ``"currency"``, ``"percent"`` or ``None``.
     """
+    values, ratio, unit, _ = _parse_numeric(series)
+    return values, ratio, unit
+
+
+def _parse_numeric(series: pd.Series) -> tuple[pd.Series, float, str | None, bool]:
+    """:func:`parse_numeric` plus whether the column was read with a decimal comma."""
     text = series.astype("string").str.strip()
     present = text.notna() & (text != "")
     if not present.any():
-        return pd.Series(np.nan, index=series.index, dtype="float64"), 0.0, None
+        return pd.Series(np.nan, index=series.index, dtype="float64"), 0.0, None, False
     negative = text.str.match(r"^\(.*\)$").fillna(False).astype(bool)
+    decimal_comma = uses_decimal_comma(text[present])
+    if decimal_comma:
+        # Dots group thousands and the comma marks the decimals: 1.234,56 -> 1234.56
+        text = text.str.replace(".", "", regex=False).str.replace(",", ".", regex=False)
     cleaned = text.str.replace(_NUM_STRIP, "", regex=True)
     values = pd.to_numeric(cleaned, errors="coerce").astype("float64")
     values = values.where(~negative, -values)
@@ -117,7 +157,7 @@ def parse_numeric(series: pd.Series) -> tuple[pd.Series, float, str | None]:
     pct_share = float(text[present].str.endswith("%").mean())
     cur_share = float(text[present].str.contains(_CURRENCY).mean())
     unit = "percent" if pct_share > 0.5 else "currency" if cur_share > 0.5 else None
-    return values, ratio, unit
+    return values, ratio, unit, decimal_comma
 
 
 def parse_dates(series: pd.Series) -> tuple[pd.Series | None, float]:
@@ -214,7 +254,7 @@ def _top_values(series: pd.Series) -> list[tuple[str, int]]:
 def detect_column(name: str, series: pd.Series) -> tuple[ColType, pd.Series, dict[str, Any]]:
     """Detect the type of one column and return ``(type, typed_series, extras)``.
 
-    ``extras`` may contain ``mixed_type``, ``n_unparsed`` and ``unit``.
+    ``extras`` may contain ``mixed_type``, ``n_unparsed``, ``unit`` and ``decimal_comma``.
     """
     extras: dict[str, Any] = {}
     non_null = series.dropna()
@@ -239,9 +279,10 @@ def detect_column(name: str, series: pd.Series) -> tuple[ColType, pd.Series, dic
         return ColType.NUMBER, typed, extras
 
     # Text-like column: try numbers, then dates, then id/category/text.
-    values, num_ratio, unit = parse_numeric(series)
+    values, num_ratio, unit, decimal_comma = _parse_numeric(series)
     if num_ratio >= TYPE_THRESHOLD:
         extras["unit"] = unit
+        extras["decimal_comma"] = decimal_comma
         if num_ratio < 1.0:
             extras["mixed_type"] = True
             extras["n_unparsed"] = int(values.isna().sum() - series.isna().sum())
@@ -295,6 +336,7 @@ def profile_dataframe(df: pd.DataFrame) -> Profile:
             mixed_type=bool(extras.get("mixed_type", False)),
             n_unparsed=int(extras.get("n_unparsed", 0)),
             unit=extras.get("unit"),
+            decimal_comma=bool(extras.get("decimal_comma", False)),
             examples=[str(v) for v in raw.dropna().astype(str).unique()[:3]],
         )
         if col_type == ColType.NUMBER:
