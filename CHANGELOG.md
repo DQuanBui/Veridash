@@ -11,6 +11,10 @@ versions follow [Semantic Versioning](https://semver.org/).
   from. Before, the title became the only column name, or the file was rejected for having uneven rows.
 
 ### Fixed
+- **A workbook opens on the sheet that holds the table.** An empty Sheet1 or a cover page in front of
+  the data used to stop the file with "no data rows", and the sheet menu was out of reach. Veridash now
+  opens the first sheet with a table and says so, and if a chosen sheet is empty the message names it
+  and offers the other sheets.
 - **Files that are not saved as UTF-8 read correctly.** A plain CSV from Excel on Windows keeps its curly
   quotes, dashes and euro signs (they became invisible control characters), and Excel's Unicode Text
   (UTF-16) opens instead of loading as one garbled column. A UTF-8 file with a byte-order mark no longer

@@ -201,6 +201,57 @@ def test_a_broken_file_explains_what_to_do_next():
     assert at.session_state["vd_source"].name == "retail_sales.csv"
 
 
+def _workbook(sheets: dict) -> bytes:
+    import io
+
+    import pandas as pd
+
+    buf = io.BytesIO()
+    with pd.ExcelWriter(buf, engine="openpyxl") as writer:
+        for name, frame in sheets.items():
+            pd.DataFrame(frame).to_excel(writer, sheet_name=name, index=False)
+    return buf.getvalue()
+
+
+def test_a_workbook_opens_on_the_sheet_that_holds_the_table():
+    from ui.state import Source
+
+    data = _workbook({
+        "Cover": {},
+        "Sales": {"region": ["N", "S", "E", "W"] * 6, "units": list(range(24))},
+        "Costs": {"team": ["a", "b"] * 6, "cost": list(range(12))},
+    })
+    at = _app().run()
+    at.session_state["vd_source"] = Source("book.xlsx", data, "upload")
+    at.switch_page("views/analyze.py").run()
+    assert not at.exception, at.exception
+    assert len(at.tabs) == 6
+    menu = next(sb for sb in at.selectbox if sb.key and sb.key.startswith("vd_sheet_"))
+    assert menu.value == "Sales"
+    assert any("'Cover' has no table" in c.value for c in at.caption)
+
+    menu.set_value("Costs").run()
+    assert not at.exception, at.exception
+    assert any("12 rows" in m.value for m in at.markdown)
+
+
+def test_an_empty_sheet_is_not_a_dead_end():
+    from ui.state import Source
+
+    data = _workbook({"Sales": {"region": ["N", "S"] * 6, "units": list(range(12))}, "Notes": {}})
+    at = _app().run()
+    at.session_state["vd_source"] = Source("book.xlsx", data, "upload")
+    at.switch_page("views/analyze.py").run()
+    next(sb for sb in at.selectbox if sb.key and sb.key.startswith("vd_sheet_")).set_value("Notes").run()
+    assert not at.exception, at.exception
+    assert "The sheet &#x27;Notes&#x27; has no rows of data" in " ".join(m.value for m in at.markdown)
+
+    retry = next(sb for sb in at.selectbox if sb.label == "Try another sheet")
+    retry.set_value("Sales").run()
+    assert not at.exception, at.exception
+    assert len(at.tabs) == 6
+
+
 def test_each_chart_offers_its_data_as_csv():
     at = _app().run()
     at.switch_page("views/analyze.py").run()

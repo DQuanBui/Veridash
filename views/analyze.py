@@ -186,10 +186,9 @@ def _sidebar(prepared, file_id: str) -> tuple[str | None, str | None, str | None
     return metric, (date_choice if use_date else None), grain, use_date
 
 
-def _file_bar(source: Source, analysis, sheets: list[str], sheet_key: str) -> str | None:
-    """Compact header for the loaded file. Returns the chosen sheet (if any)."""
+def _file_bar(source: Source, analysis, sheets: list[str], sheet_key: str) -> None:
+    """Compact header for the loaded file, with the sheet menu for a workbook."""
     left, mid, right = st.columns([6, 2, 1.4], vertical_alignment="center", gap="small")
-    sheet = st.session_state.get(sheet_key) if sheets else None
     with left:
         kind = "Example" if source.kind == "example" else "Your file"
         parts = [
@@ -203,7 +202,10 @@ def _file_bar(source: Source, analysis, sheets: list[str], sheet_key: str) -> st
         )
     with mid:
         if sheets:
-            sheet = st.selectbox("Sheet", sheets, key=sheet_key, label_visibility="collapsed")
+            # The menu opens on the sheet that was loaded, which is not always the first one.
+            if st.session_state.get(sheet_key) not in sheets:
+                st.session_state[sheet_key] = analysis.prepared.loaded.sheet
+            st.selectbox("Sheet", sheets, key=sheet_key, label_visibility="collapsed")
     with right, st.popover("Change file", width="stretch"):
         _uploader()
         st.caption("Or load an example")
@@ -211,12 +213,16 @@ def _file_bar(source: Source, analysis, sheets: list[str], sheet_key: str) -> st
             st.button(ex.title, key=f"swap_{ex.key}", on_click=load_example, args=(ex.key,), width="stretch")
         st.divider()
         st.button("Start over", key="vd_start_over", on_click=_start_over, width="stretch", type="tertiary")
-    return sheet
 
 
-def _load_failed(message: str) -> None:
+def _load_failed(message: str, sheets: list[str] | None = None, sheet_key: str | None = None) -> None:
     """Explain why the file failed and offer the next steps."""
     callout(message, title="This file could not be loaded", kind="error")
+    if sheets and sheet_key:
+        # Without this a sheet that cannot be read is a dead end: the sheet menu lives in the
+        # file bar, which only appears once a sheet has loaded.
+        st.selectbox("Try another sheet", sheets, key=sheet_key,
+                     help="This workbook has more than one sheet. Pick the one that holds your table.")
     a, b, c = st.columns([1.2, 1.4, 1.2], gap="small", vertical_alignment="center")
     a.button("Choose another file", on_click=_start_over, type="primary", icon=":material/upload_file:",
              width="stretch", key="vd_fail_retry")
@@ -245,24 +251,32 @@ def main() -> None:
             _load_failed(str(exc))
             return
         sheets = sheets if len(sheets) > 1 else []
-    sheet_key = f"vd_sheet_{file_hash(source.data)}"
-    sheet = st.session_state.get(sheet_key, sheets[0] if sheets else None)
+    base = file_hash(source.data)
+    sheet_key, auto_key = f"vd_sheet_{base}", f"vd_sheet_auto_{base}"
+    # None lets the loader open the first sheet that holds a table. Picking that same sheet
+    # from the menu is not a new request, so it reuses the cached result.
+    sheet = st.session_state.get(sheet_key) if sheets else None
+    if sheet == st.session_state.get(auto_key):
+        sheet = None
 
-    fid = file_hash(source.data + (sheet or "").encode())
     try:
         with st.spinner("Profiling your data..."):
-            prepared = cached_prepare(fid, source.name, sheet, source.data)
+            prepared = cached_prepare(base, source.name, sheet, source.data)
     except LoadError as exc:
         st.session_state.pop(JUST_UPLOADED, None)
-        _load_failed(str(exc))
+        _load_failed(str(exc), sheets, sheet_key)
         return
+    if sheets and sheet is None:
+        st.session_state[auto_key] = prepared.loaded.sheet
     if name := st.session_state.pop(JUST_UPLOADED, None):
         st.toast(f"Loaded {name}", icon=":material/check_circle:")
 
+    # Settings, answers and exports belong to one sheet of one file.
+    fid = file_hash(source.data + ((prepared.loaded.sheet or "") if sheets else "").encode())
     metric, date_col, grain, use_date = _sidebar(prepared, fid)
     cache_key = f"{fid}|{metric}|{date_col}|{grain}"
     with st.spinner("Running queries..."):
-        analysis = cached_analysis(fid, source.name, sheet, metric, date_col, grain, use_date, source.data)
+        analysis = cached_analysis(base, source.name, sheet, metric, date_col, grain, use_date, source.data)
 
     _file_bar(source, analysis, sheets, sheet_key)
     for note in prepared.loaded.notes:

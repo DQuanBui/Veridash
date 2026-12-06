@@ -179,6 +179,44 @@ def test_reads_xlsx_and_lists_sheets():
     assert second.file_hash != lf.file_hash
 
 
+def _workbook_with_cover() -> bytes:
+    return _xlsx_bytes({
+        "Sheet1": pd.DataFrame(),
+        "Cover": pd.DataFrame({"Sales report 2024": ["Prepared by Finance"]}),
+        "Sales": pd.DataFrame({"region": ["N", "S", "E"], "units": [1, 2, 3]}),
+        "Costs": pd.DataFrame({"team": ["a", "b"], "cost": [5, 6]}),
+    })
+
+
+def test_opens_the_first_sheet_that_holds_a_table():
+    """An empty Sheet1 or a one-cell cover page in front of the data must not stop the file."""
+    lf = load_file(_workbook_with_cover(), "book.xlsx")
+    assert lf.sheet == "Sales"
+    assert list(lf.df.columns) == ["region", "units"]
+    assert "'Sheet1' has no table, so 'Sales' is analyzed" in lf.notes[0]
+
+
+def test_a_one_column_sheet_is_used_when_nothing_wider_exists():
+    data = _xlsx_bytes({"Empty": pd.DataFrame(), "Names": pd.DataFrame({"name": ["a", "b", "c"]})})
+    lf = load_file(data, "names.xlsx")
+    assert lf.sheet == "Names"
+    assert len(lf.df) == 3
+
+
+def test_asking_for_an_empty_sheet_names_it():
+    with pytest.raises(LoadError, match="The sheet 'Sheet1' has no rows of data"):
+        load_file(_workbook_with_cover(), "book.xlsx", sheet="Sheet1")
+    assert load_file(_workbook_with_cover(), "book.xlsx", sheet="Costs").sheet == "Costs"
+
+
+def test_a_workbook_with_no_table_at_all_says_so():
+    data = _xlsx_bytes({"One": pd.DataFrame(), "Two": pd.DataFrame({"a": []})})
+    with pytest.raises(LoadError, match="None of the 2 sheets"):
+        load_file(data, "blank.xlsx")
+    with pytest.raises(LoadError, match="no data rows"):
+        load_file(_xlsx_bytes({"Only": pd.DataFrame({"a": []})}), "blank.xlsx")
+
+
 def test_column_cleaning_strips_and_dedupes():
     assert clean_columns([" a ", "a", "", "Unnamed: 3", "A"]) == ["a", "a_2", "column_3", "column_4", "A_3"]
 

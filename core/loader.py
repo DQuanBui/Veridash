@@ -38,6 +38,8 @@ DELIMITERS = ",;\t|"
 # How far down a title block may push the header row, and how many rows are read to find it.
 MAX_PREAMBLE_ROWS = 15
 HEADER_SCAN_ROWS = 50
+# When no sheet is asked for, how many are opened in search of one that holds a table.
+MAX_SHEETS_TRIED = 10
 CSV_EXTENSIONS = (".csv", ".txt", ".tsv")
 EXCEL_EXTENSIONS = (".xlsx", ".xls")
 SUPPORTED_EXTENSIONS = CSV_EXTENSIONS + EXCEL_EXTENSIONS
@@ -294,22 +296,53 @@ def read_excel_bytes(
     sheets = list_excel_sheets(data, filename)
     if not sheets:
         raise LoadError("The workbook has no sheets.")
-    chosen = sheet if sheet in sheets else sheets[0]
     engine = _excel_engine(filename)
-    skipped = 0
-    try:
-        df = pd.read_excel(io.BytesIO(data), sheet_name=chosen, engine=engine)
-        unnamed = sum(str(c).startswith("Unnamed: ") for c in df.columns)
-        if df.shape[1] >= 3 and 2 * unnamed >= df.shape[1]:
-            # Most of the first row is empty: probably a title. Look for the real header below it.
-            top = pd.read_excel(io.BytesIO(data), sheet_name=chosen, engine=engine, header=None,
-                                nrows=HEADER_SCAN_ROWS)
-            skipped = find_header_row(top.to_numpy().tolist())
-            if skipped:
-                df = pd.read_excel(io.BytesIO(data), sheet_name=chosen, engine=engine, header=skipped)
-    except Exception as exc:
-        raise LoadError(f"Sheet '{chosen}' could not be read. Pick another sheet, or save it as a CSV file.") from exc
-    return df, chosen, sheets, skipped
+
+    def read(name: str) -> tuple[pd.DataFrame, int]:
+        try:
+            df = pd.read_excel(io.BytesIO(data), sheet_name=name, engine=engine)
+            unnamed = sum(str(c).startswith("Unnamed: ") for c in df.columns)
+            if df.shape[1] >= 3 and 2 * unnamed >= df.shape[1]:
+                # Most of the first row is empty: probably a title. Look for the real header below it.
+                top = pd.read_excel(io.BytesIO(data), sheet_name=name, engine=engine, header=None,
+                                    nrows=HEADER_SCAN_ROWS)
+                skipped = find_header_row(top.to_numpy().tolist())
+                if skipped:
+                    return pd.read_excel(io.BytesIO(data), sheet_name=name, engine=engine, header=skipped), skipped
+        except Exception as exc:
+            raise LoadError(
+                f"Sheet '{name}' could not be read. Pick another sheet, or save it as a CSV file."
+            ) from exc
+        return df, 0
+
+    if sheet in sheets:
+        df, skipped = read(sheet)
+        if len(sheets) > 1 and _table_shape(df)[0] == 0:
+            raise LoadError(f"The sheet '{sheet}' has no rows of data. Choose another sheet.")
+        return df, sheet, sheets, skipped
+
+    # No sheet asked for: take the first that holds a table, so a cover page or an empty
+    # Sheet1 in front of the data does not stop the file from loading.
+    fallback: tuple[pd.DataFrame, str, int] | None = None
+    for name in sheets[:MAX_SHEETS_TRIED]:
+        df, skipped = read(name)
+        rows, cols = _table_shape(df)
+        if rows and cols >= 2:
+            return df, name, sheets, skipped
+        if rows and fallback is None:
+            fallback = (df, name, skipped)
+    if fallback is not None:
+        return fallback[0], fallback[1], sheets, fallback[2]
+    if len(sheets) > 1:
+        raise LoadError(
+            f"None of the {len(sheets)} sheets in this workbook has rows of data under a header row."
+        )
+    return df, sheets[0], sheets, skipped
+
+
+def _table_shape(df: pd.DataFrame) -> tuple[int, int]:
+    """Rows and columns that hold at least one value."""
+    return int(df.notna().any(axis=1).sum()), int(df.notna().any(axis=0).sum())
 
 
 def load_file(data: bytes, filename: str, sheet: str | None = None) -> LoadedFile:
@@ -318,7 +351,8 @@ def load_file(data: bytes, filename: str, sheet: str | None = None) -> LoadedFil
     Args:
         data: The file contents.
         filename: Original file name; its extension selects the parser.
-        sheet: Optional sheet name for Excel workbooks (defaults to the first).
+        sheet: Optional sheet name for Excel workbooks (defaults to the first sheet that
+            holds a table).
 
     Raises:
         LoadError: With a user-facing explanation if the file cannot be used.
@@ -332,7 +366,12 @@ def load_file(data: bytes, filename: str, sheet: str | None = None) -> LoadedFil
     if ext in EXCEL_EXTENSIONS:
         raw, chosen, sheets, skipped = read_excel_bytes(data, filename, sheet)
         encoding = delimiter = None
-        if len(sheets) > 1:
+        if len(sheets) > 1 and sheet not in sheets and chosen != sheets[0]:
+            notes.append(
+                f"Workbook has {len(sheets)} sheets. '{sheets[0]}' has no table, so '{chosen}' is analyzed; "
+                "use the sheet menu to switch."
+            )
+        elif len(sheets) > 1:
             notes.append(f"Workbook has {len(sheets)} sheets; analyzing '{chosen}'.")
     else:
         raw, encoding, delimiter, skipped = read_csv_bytes(data)
