@@ -259,7 +259,7 @@ committed, shown on the Benchmark page and verified in CI.
 
 **What it found.** The first run caught 77.9% of planted errors and none of the numbers given to the wrong
 group or written with a flipped sign. Both gaps led to new checks (section 13 and the sign rule in section 3),
-raising the catch rate to 96.0% with no false alarms.
+raising the catch rate above 96% with no false alarms.
 
 **Alternatives considered.** *Measuring with real Gemini output* (more realistic, but costs money, needs a key
 in CI and gives different scores on every run) or *hand-written test cases only* (they share the author's

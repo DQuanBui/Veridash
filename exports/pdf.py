@@ -63,6 +63,11 @@ def chart_figure(spec: ChartSpec):
         fig.autofmt_xdate()
     elif spec.kind == "bar" and spec.meta.get("discrete"):
         ax.bar([str(v) for v in df[spec.x]], df["records"], color=TEAL)
+    elif spec.kind == "bar" and spec.meta.get("ordered"):  # months or weekdays, left to right
+        ax.bar([str(v)[:3] for v in df[spec.x]], df[spec.y], color=TEAL)
+        if (ref := spec.meta.get("reference")) in df:
+            ax.axhline(float(df[ref].iloc[0]), color="#64748B", linestyle=":", linewidth=1)
+        ax.yaxis.set_major_formatter(_axis_formatter(spec.value_kind))
     elif spec.kind == "bar":
         labels = [str(v)[:22] for v in df[spec.x]][::-1]
         values = df[spec.y][::-1]

@@ -1,18 +1,18 @@
 {
-  "generated": "2026-11-11",
+  "generated": "2026-12-06",
   "factcheck": {
-    "correct_sentences": 542,
+    "correct_sentences": 547,
     "false_alarms": 0,
     "false_alarm_pct": 0.0,
     "planted_errors": 1004,
-    "caught": 964,
-    "catch_pct": 96.0,
+    "caught": 966,
+    "catch_pct": 96.2,
     "correct": [
       {
         "key": "exact",
         "title": "Exact number",
         "example": "Revenue is $785.3K.",
-        "cases": 234,
+        "cases": 232,
         "flagged": 0,
         "rate_pct": 0.0,
         "misses": []
@@ -30,7 +30,7 @@
         "key": "spelled",
         "title": "Scale in words",
         "example": "$785.3K written as $785.3 thousand",
-        "cases": 78,
+        "cases": 87,
         "flagged": 0,
         "rate_pct": 0.0,
         "misses": []
@@ -57,7 +57,7 @@
         "key": "rule_text",
         "title": "Veridash's own insights",
         "example": "Every sentence the rule-based insights write",
-        "cases": 39,
+        "cases": 37,
         "flagged": 0,
         "rate_pct": 0.0,
         "misses": []
@@ -68,39 +68,39 @@
         "key": "near_miss",
         "title": "Near miss",
         "example": "$785.3K changed to $785.6K",
-        "cases": 234,
-        "flagged": 223,
-        "rate_pct": 95.3,
+        "cases": 232,
+        "flagged": 222,
+        "rate_pct": 95.7,
         "misses": [
-          "[retail] Grocery comes to 3.3%.",
           "[retail] Correlation of units and unit_price is 0.03.",
           "[hr] Median satisfaction is 3.63.",
           "[hr] Average satisfaction in peak quarter is 3.81.",
-          "[hr] B6 comes to 3.66."
+          "[hr] B6 comes to 3.66.",
+          "[hr] B1 comes to 3.59."
         ]
       },
       {
         "key": "off_10pct",
         "title": "10% too high",
         "example": "$785.3K changed to $863.8K",
-        "cases": 234,
-        "flagged": 219,
-        "rate_pct": 93.6,
+        "cases": 232,
+        "flagged": 218,
+        "rate_pct": 94.0,
         "misses": [
           "[retail] Distinct category values is 6.",
-          "[retail] Grocery comes to 3.3%.",
           "[retail] South comes to 26.6%.",
           "[retail] Correlation of revenue and discount is -0.04.",
-          "[retail] Correlation of units and unit_price is 0.00."
+          "[retail] Correlation of units and unit_price is 0.00.",
+          "[retail] Correlation of units and discount is -0.00."
         ]
       },
       {
         "key": "wrong_unit",
         "title": "Wrong unit",
         "example": "$785.3K changed to $785.3M",
-        "cases": 147,
-        "flagged": 146,
-        "rate_pct": 99.3,
+        "cases": 155,
+        "flagged": 154,
+        "rate_pct": 99.4,
         "misses": [
           "[retail] Distinct category values is 5,000."
         ]
@@ -109,27 +109,26 @@
         "key": "digit_swap",
         "title": "Swapped digits",
         "example": "$785.3K changed to $758.3K",
-        "cases": 222,
-        "flagged": 213,
-        "rate_pct": 95.9,
+        "cases": 221,
+        "flagged": 211,
+        "rate_pct": 95.5,
         "misses": [
           "[retail] Number of columns is 01.",
+          "[retail] Apparel comes to $029.1K.",
           "[hr] Attrition rate is 0.8%.",
           "[hr] Distinct role values is 12.",
-          "[hr] Overall attrition rate is 0.8%.",
-          "[portfolio] The figure is 28."
+          "[hr] Overall attrition rate is 0.8%."
         ]
       },
       {
         "key": "wrong_group",
         "title": "Another group's number",
         "example": "Electronics given Apparel's $209.1K",
-        "cases": 148,
-        "flagged": 145,
-        "rate_pct": 98.0,
+        "cases": 145,
+        "flagged": 143,
+        "rate_pct": 98.6,
         "misses": [
           "[retail] Sports comes to 3.0%.",
-          "[retail] Peak Yoga Mat comes to 3.0%.",
           "[hr] B6 comes to 3.60."
         ]
       },
@@ -606,14 +605,14 @@
     ]
   },
   "crosscheck": {
-    "checked": 258,
-    "matched": 258,
+    "checked": 257,
+    "matched": 257,
     "datasets": [
       {
         "dataset": "Retail sales",
-        "checked": 74,
-        "matched": 74,
-        "headline": 80,
+        "checked": 67,
+        "matched": 67,
+        "headline": 72,
         "mismatches": []
       },
       {
@@ -625,9 +624,9 @@
       },
       {
         "dataset": "Investment portfolio",
-        "checked": 79,
-        "matched": 79,
-        "headline": 84,
+        "checked": 85,
+        "matched": 85,
+        "headline": 90,
         "mismatches": []
       },
       {

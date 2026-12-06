@@ -194,6 +194,10 @@ def _native_chart(wb: xlsxwriter.Workbook, sheet: str, spec: ChartSpec, df: pd.D
         chart = wb.add_chart({"type": "column"})
         chart.add_series({"name": "Records", "categories": ref(spec.x), "values": ref("records"),
                           "fill": {"color": TEAL}, "gap": 60})
+    elif spec.kind == "bar" and spec.meta.get("ordered"):  # months or weekdays, left to right
+        chart = wb.add_chart({"type": "column"})
+        chart.add_series({"name": pretty(spec.y), "categories": ref(spec.x), "values": ref(spec.y),
+                          "fill": {"color": TEAL}, "gap": 60})
     elif spec.kind == "bar":
         chart = wb.add_chart({"type": "bar"})
         series = {"name": pretty(spec.y), "categories": ref(spec.x), "values": ref(spec.y),

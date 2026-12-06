@@ -6,6 +6,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **A typical year, or a typical week.** For totals and counts with a date column, a new chart shows the
+  average of each calendar month once the file covers every month at least twice, or of each weekday
+  once it covers four weeks, with a dotted line for the overall average. A month that is still running
+  is left out, the insights name the strongest and weakest, and with only two years the chart says the
+  pattern is a hint, not a rule. The benchmark recomputes these figures with pandas as well.
 - **Reports with a title above the table load as they are.** A title, a date line or blank rows above
   the header row are skipped in CSV and Excel files, and a note says which row the column names came
   from. Before, the title became the only column name, or the file was rejected for having uneven rows.

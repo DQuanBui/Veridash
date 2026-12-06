@@ -32,6 +32,22 @@ def test_figures_build_for_every_chart(key, tokens):
             assert (matrix.values == matrix.values.T).all()
 
 
+def test_seasonality_is_drawn_as_upright_bars_in_calendar_order():
+    ex = EXAMPLES["retail"]
+    profile = profile_dataframe(load_file(ex.read_bytes(), ex.filename).df)
+    with QueryEngine(profile.df) as engine:
+        spec = next(c for c in recommend_charts(engine, profile, make_selection(profile)) if c.key == "seasonality")
+    fig = figure_for(spec, LIGHT)
+    bars = fig.data[0]
+    assert isinstance(bars, go.Bar) and bars.orientation != "h"
+    assert list(bars.x) == ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    assert bars.customdata[5][0] == "June"  # the full name is kept for the tooltip
+    assert fig.layout.shapes[0].y0 == pytest.approx(spec.data["overall_average"].iloc[0])  # the average line
+    label = fig.layout.annotations[0]
+    assert label.text.startswith("Dotted line: average $")
+    assert (label.yref, label.y) == ("paper", 1.04)  # above the plot, clear of the bars on a phone
+
+
 def test_auto_figure_choices():
     by_cat = pd.DataFrame({"region": ["A", "B", "C"], "total": [3, 2, 1]})
     assert isinstance(auto_figure(by_cat).data[0], go.Bar)

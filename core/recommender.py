@@ -50,6 +50,9 @@ MAX_CHARTS = 8
 MAX_CORR_COLUMNS = 8
 HIST_BINS = 20
 SAMPLE_SEED = 42
+# How often each calendar month, or each weekday, must occur before it is called typical.
+SEASON_MIN_YEARS = 2
+SEASON_MIN_WEEKS = 4
 
 
 @dataclass
@@ -585,6 +588,79 @@ def _drivers(engine: QueryEngine, profile: Profile, sel: Selection, cat: str) ->
     return spec
 
 
+def _seasonality(engine: QueryEngine, profile: Profile, sel: Selection) -> ChartSpec | None:
+    """How the metric usually moves through the year, or through the week in a shorter file.
+
+    A month is called typical only once every calendar month has been seen at least
+    :data:`SEASON_MIN_YEARS` times; with less history the weekdays are compared instead,
+    each needing :data:`SEASON_MIN_WEEKS` occurrences. Like the change breakdown, this is
+    limited to additive metrics: an average by month of hire date says nothing about seasons.
+    """
+    if not sel.date_col or sel.agg == "AVG":
+        return None
+    d, expr, y = quote_ident(sel.date_col), sel.metric_expr(), "typical_" + sel.metric_alias
+    max_date = pd.Timestamp(profile.get(sel.date_col).stats["max"], unit="s")
+
+    def query(unit: str) -> tuple[str, pd.DataFrame]:
+        monthly = unit == "month"
+        period = f"CAST(date_trunc('month', {d}) AS DATE)" if monthly else f"CAST({d} AS DATE)"
+        where = f"{d} IS NOT NULL"
+        if monthly and _is_partial(max_date.to_period("M").start_time, "month", max_date):
+            # A month that is still running would drag its average down.
+            where += f" AND {d} < DATE {sql_literal(max_date.to_period('M').start_time.strftime('%Y-%m-%d'))}"
+        number, label = ("month(period)", "monthname(period)") if monthly else ("isodow(period)", "dayname(period)")
+        sql = (
+            f"WITH per_{unit} AS (\n"
+            f"  SELECT {period} AS period,\n         {expr} AS {quote_ident(sel.metric_alias)}\n"
+            f"  FROM data\n  WHERE {where}\n  GROUP BY 1\n)\n"
+            f"SELECT {label} AS {unit if monthly else 'weekday'},\n"
+            f"       AVG({quote_ident(sel.metric_alias)}) AS {quote_ident(y)},\n"
+            f"       COUNT(*) AS {unit}s_averaged,\n"
+            f"       AVG(AVG({quote_ident(sel.metric_alias)})) OVER () AS overall_average\n"
+            f"FROM per_{unit}\nGROUP BY {number}, {label}\nORDER BY {number}"
+        )
+        return sql, engine.run(sql).df
+
+    sql, df = query("month")
+    unit, x, every = "month", "month", "year"
+    if len(df) < 12 or df["months_averaged"].min() < SEASON_MIN_YEARS:
+        sql, df = query("day")
+        unit, x, every = "day", "weekday", "week"
+        if len(df) < 5 or df["days_averaged"].min() < SEASON_MIN_WEEKS:
+            return None
+    if df[y].max() == df[y].min():
+        return None
+
+    kind, label = sel.value_kind, sel.metric_label.lower()
+    title = f"{sel.metric_label} in a typical {every}, by {x}"
+    spec = ChartSpec("seasonality", "bar", title, sql, x, y, kind, df,
+                     meta={"ordered": True, "reference": "overall_average", "unit": unit})
+    seen = int(df[f"{unit}s_averaged"].min())
+    spec.notes.append(
+        f"Each bar is the average of that {x}'s {unit}ly {label} over the {every}s in the file"
+        if unit == "month" else f"Each bar is the average {label} per day on that weekday, over days with records"
+    )
+    if seen < 3:
+        spec.notes.append(f"Based on {seen} {every}s: a pattern seen this few times is a hint, not a rule")
+    k = spec.key
+    peak, low = df.loc[df[y].idxmax()], df.loc[df[y].idxmin()]
+    # The strongest and weakest are cited through their own month or weekday facts. A second
+    # fact holding the same number would let it pass the fact-check next to the wrong name.
+    spec.meta |= {"peak": int(df[y].idxmax()) + 1, "low": int(df[y].idxmin()) + 1}
+    spec.facts = [
+        _f(k, "overall_average", f"Average {unit}ly {label} across all {x}s", df["overall_average"].iloc[0], kind),
+    ]
+    for i, row in enumerate(df.itertuples(index=False), start=1):
+        spec.facts.append(_f(k, f"{i}.label", f"{x.title()} {i} of the {every}", str(row[0]), "text"))
+        spec.facts.append(_f(k, f"{i}.value", f"Average {unit}ly {label} in {row[0]}", row[1], kind))
+    spec.insight = (
+        f"In a typical {every}, {peak[x]} is the strongest {x} with {fmt_value(peak[y], kind)} on average "
+        f"and {low[x]} the weakest with {fmt_value(low[y], kind)}; the average {x} brings "
+        f"{fmt_value(df['overall_average'].iloc[0], kind)}."
+    )
+    return spec
+
+
 def _rate(engine: QueryEngine, sel: Selection, flag: str, cat: str) -> ChartSpec | None:
     c, b = quote_ident(cat), quote_ident(flag)
     rate = quote_ident(_slug(flag) + "_rate_pct")
@@ -782,7 +858,7 @@ def recommend_charts(engine: QueryEngine, profile: Profile, sel: Selection) -> l
     secondary = next((c for c in top_candidates if c not in (top_cat, share_cat)), None)
     group_cat = share_cat or top_cat
 
-    charts: list[tuple[int, ChartSpec | None]] = []  # (priority, spec); lower priority dropped first
+    charts: list[tuple[float, ChartSpec | None]] = []  # (priority, spec); lower priority dropped first
     charts.append((9, _trend(engine, profile, sel)))
     if top_cat:
         charts.append((8, _top(engine, profile, sel, top_cat, "top")))
@@ -792,6 +868,7 @@ def recommend_charts(engine: QueryEngine, profile: Profile, sel: Selection) -> l
         charts.append((8, _drivers(engine, profile, sel, group_cat)))
     if sel.booleans and group_cat:
         charts.append((7, _rate(engine, sel, sel.booleans[0], group_cat)))
+    charts.append((4.5, _seasonality(engine, profile, sel)))
     if secondary:
         charts.append((3, _top(engine, profile, sel, secondary, "top_secondary")))
     if sel.metric:

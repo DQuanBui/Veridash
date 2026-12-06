@@ -140,6 +140,89 @@ def test_a_label_column_can_still_be_chosen_by_hand():
     assert sel.numerics == ["year", "headcount"]
 
 
+def _chart_for(df: pd.DataFrame, key: str, metric: str | None = None):
+    profile = profile_dataframe(df)
+    sel = make_selection(profile, metric=metric)
+    with QueryEngine(profile.df) as engine:
+        charts = recommend_charts(engine, profile, sel)
+    return next((c for c in charts if c.key == key), None)
+
+
+def _daily(days: int, start: str = "2024-01-01") -> pd.DataFrame:
+    dates = pd.date_range(start, periods=days)
+    # Sales rise through the week, and June is the best month.
+    sales = [100.0 + 20 * d.day_of_week + (300 if d.month == 6 else 0) for d in dates]
+    return pd.DataFrame({"date": dates.astype(str), "sales": sales, "store": ["ab"[i % 2] for i in range(days)]})
+
+
+def test_seasonality_by_month_needs_two_years_and_matches_pandas():
+    df = _daily(731, "2023-01-01")  # 2023 and 2024 in full
+    spec = _chart_for(df, "seasonality")
+    assert spec is not None and spec.x == "month" and spec.meta["unit"] == "month"
+    assert list(spec.data["month"])[:3] == ["January", "February", "March"] and len(spec.data) == 12
+    assert set(spec.data["months_averaged"]) == {2}
+
+    monthly = df.assign(date=pd.to_datetime(df["date"])).set_index("date")["sales"].resample("MS").sum()
+    expected = monthly.groupby(monthly.index.month_name()).mean()
+    for row in spec.data.itertuples(index=False):
+        assert row.typical_total_sales == pytest.approx(expected[row.month])
+    assert spec.data["overall_average"].iloc[0] == pytest.approx(expected.mean())
+    assert spec.data["month"].iloc[spec.meta["peak"] - 1] == "June"
+    assert "June is the strongest month" in spec.insight
+    assert any("Based on 2 years" in note for note in spec.notes)
+
+
+def test_seasonality_leaves_out_a_month_that_is_still_running():
+    df = _daily(731 + 10, "2023-01-01")  # ten days into January 2025
+    spec = _chart_for(df, "seasonality")
+    january = spec.data.set_index("month").loc["January"]
+    assert january["months_averaged"] == 2  # not three: the partial month would drag the average down
+    full_januaries = [sum(100.0 + 20 * d.day_of_week for d in pd.date_range(f"{y}-01-01", f"{y}-01-31")) for y in (2023, 2024)]
+    assert january["typical_total_sales"] == pytest.approx(sum(full_januaries) / 2)
+
+
+def test_seasonality_falls_back_to_weekdays_for_a_shorter_file():
+    spec = _chart_for(_daily(120), "seasonality")
+    assert spec is not None and spec.x == "weekday" and spec.title == "Total sales in a typical week, by weekday"
+    assert list(spec.data["weekday"]) == ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    assert spec.data["weekday"].iloc[spec.meta["peak"] - 1] == "Sunday"
+    assert spec.data["weekday"].iloc[spec.meta["low"] - 1] == "Monday"
+    assert spec.data["days_averaged"].min() >= 17
+
+
+@pytest.mark.parametrize(
+    ("frame", "metric"),
+    [
+        (_daily(20), None),  # under four weeks: each weekday seen fewer than four times
+        (_daily(120).drop(columns="date"), None),  # no date
+        (_daily(120).rename(columns={"sales": "satisfaction_score"}), "satisfaction_score"),  # an average
+        (_daily(120).assign(sales=5.0), None),  # no variation, nothing to show
+    ],
+    ids=["too-short", "no-date", "average-metric", "flat"],
+)
+def test_seasonality_is_skipped_when_it_would_mislead(frame, metric):
+    assert _chart_for(frame, "seasonality", metric) is None
+
+
+def test_seasonality_text_passes_the_fact_check_and_keeps_groups_honest():
+    from ai.factcheck import check_text, fact_check
+    from core.pipeline import analyze, prepare
+
+    ex = EXAMPLES["retail"]
+    analysis = analyze(prepare(ex.read_bytes(), ex.filename))
+    spec = next(c for c in analysis.charts if c.key == "seasonality")
+    finding = next(s for s in analysis.rule_insights.findings if "typical year" in s.text)
+    rec = next(r for r in analysis.rule_insights.recommendations if "repeating pattern" in r.hypothesis)
+    report = fact_check([spec.insight, finding.text, rec.evidence], analysis.facts)
+    assert report.total >= 6 and not report.unverified
+    assert set(finding.fact_ids) <= set(analysis.facts.by_id())
+
+    # June's figure next to another month's name must still be caught.
+    june = analysis.facts.by_id()[f"seasonality.{spec.meta['peak']}.value"].display
+    claims = check_text(f"August comes to {june}.", analysis.facts)
+    assert [c.verified for c in claims] == [False]
+
+
 def test_total_matches_pandas():
     ex = EXAMPLES["retail"]
     profile = profile_dataframe(load_file(ex.read_bytes(), ex.filename).df)

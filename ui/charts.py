@@ -116,6 +116,34 @@ def _hbar(spec: ChartSpec, tk: ChartTokens) -> go.Figure:
     return _base(fig, tk, max(260, min(HEIGHT + 60, 36 * len(df) + 80)))
 
 
+def _columns(spec: ChartSpec, tk: ChartTokens) -> go.Figure:
+    """Upright bars in the order the query returned them, for months and weekdays."""
+    df = spec.data
+    names = [str(v) for v in df[spec.x]]
+    text = _labels(df[spec.y], spec.value_kind)
+    fig = go.Figure(
+        go.Bar(
+            x=[n[:3] for n in names],  # Jan, Feb ... so twelve labels fit on a phone
+            y=df[spec.y],
+            marker={"color": tk.primary, "cornerradius": 4},
+            customdata=list(zip(names, text, strict=True)),
+            hovertemplate="%{customdata[0]}<br><b>%{customdata[1]}</b><extra></extra>",
+        )
+    )
+    ref = spec.meta.get("reference")
+    if ref and ref in df:
+        average = float(df[ref].iloc[0])
+        fig.add_hline(y=average, line={"color": tk.muted, "dash": "dot", "width": 1.5})
+        # Above the plot, not on the line: on a phone a label on the line sits on top of the last bars.
+        fig.add_annotation(x=1, xref="paper", xanchor="right", y=1.04, yref="paper", yanchor="bottom", showarrow=False,
+                           text=f"Dotted line: average {fmt_value(average, spec.value_kind)}",
+                           font={"color": tk.muted, "size": 12})
+        fig.update_layout(margin={"t": 36})  # room for that label
+    fig.update_xaxes(type="category", showgrid=False)
+    fig.update_yaxes(rangemode="tozero", **_axis_format(spec.value_kind))
+    return _base(fig, tk)
+
+
 def _discrete(spec: ChartSpec, tk: ChartTokens) -> go.Figure:
     df = spec.data
     kind = spec.meta.get("x_kind", "number")
@@ -266,6 +294,8 @@ def figure_for(spec: ChartSpec, tk: ChartTokens | None = None) -> go.Figure:
     tk = tk or chart_tokens()
     if spec.kind == "bar" and spec.meta.get("discrete"):
         return _discrete(spec, tk)
+    if spec.kind == "bar" and spec.meta.get("ordered"):
+        return _columns(spec, tk)
     return _BUILDERS[spec.kind](spec, tk)
 
 

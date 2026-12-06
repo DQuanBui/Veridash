@@ -174,6 +174,18 @@ def generate_rule_insights(
                  "drivers.1.change"],
             )
         )
+    season = _chart(charts, "seasonality")
+    if season:
+        every = "year" if season.x == "month" else "week"
+        peak, low = f"seasonality.{season.meta['peak']}", f"seasonality.{season.meta['low']}"
+        findings.append(
+            Statement(
+                f"In a typical {every}, {_v(f, peak + '.label')} is the strongest {season.x} for "
+                f"{metric.lower()} ({_v(f, peak + '.value')} on average) and "
+                f"{_v(f, low + '.label')} the weakest ({_v(f, low + '.value')}).",
+                [f"{peak}.label", f"{peak}.value", f"{low}.label", f"{low}.value"],
+            )
+        )
     for chart in (top, _chart(charts, "top_secondary")):
         if chart is None:
             continue
@@ -252,7 +264,21 @@ def generate_rule_insights(
                 fact_ids=["rate.1.label", "rate.1.rate_pct", "rate.overall_pct", "rate.1.records"],
             )
         )
-    if trend and "trend.peak_period" in f:
+    if season:
+        every = "year" if season.x == "month" else "week"
+        peak = f"seasonality.{season.meta['peak']}"
+        recs.append(
+            Recommendation(
+                hypothesis=f"{metric} may follow a repeating pattern through the {every}, strongest in "
+                f"{_v(f, peak + '.label')}.",
+                evidence=f"{_v(f, peak + '.label')} averages {_v(f, peak + '.value')}, against "
+                f"{_v(f, 'seasonality.overall_average')} for the average {season.x}.",
+                how_to_validate=f"Check that the pattern holds in each {every} on its own, and rule out one-off "
+                "events or a few large records before planning around it.",
+                fact_ids=[f"{peak}.label", f"{peak}.value", "seasonality.overall_average"],
+            )
+        )
+    elif trend and "trend.peak_period" in f:
         recs.append(
             Recommendation(
                 hypothesis=f"{metric} may follow a seasonal or event-driven pattern around {_v(f, 'trend.peak_period')}.",

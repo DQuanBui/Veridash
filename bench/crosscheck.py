@@ -7,7 +7,7 @@ up here as a mismatch.
 
 Covered: row and column counts, the KPIs, the trend (first, last, peak and
 change), the top and share charts (values and shares), the change breakdown,
-the rate chart, medians and every correlation. For the Compare page's
+the typical month or weekday, the rate chart, medians and every correlation. For the Compare page's
 examples it also recomputes row counts, the metric in each file, every group's
 before, after and change, and the record counts.
 """
@@ -155,6 +155,18 @@ def cross_check(key: str, analysis: Analysis) -> CrossCheck:
                 p, latest = float(prev.get(label, 0.0)), float(last.get(label, 0.0))
                 res.compare(f"drivers.{idx}.change", facts[f"drivers.{idx}.change"], latest - p)
                 res.compare(f"drivers.{idx}.latest", facts[f"drivers.{idx}.latest"], latest)
+        elif chart.key == "seasonality" and sel.date_col:
+            dated = df[df[sel.date_col].notna()]
+            monthly = chart.meta["unit"] == "month"
+            if monthly and dated[sel.date_col].max().normalize() < dated[sel.date_col].max().to_period("M").end_time.normalize():
+                dated = dated[dated[sel.date_col] < dated[sel.date_col].max().to_period("M").start_time]
+            stamp = dated[sel.date_col].dt.to_period("M" if monthly else "D").dt.start_time
+            per_period = _grouped(dated, stamp, sel)
+            names = per_period.index.month_name() if monthly else per_period.index.day_name()
+            typical = per_period.groupby(names).mean()
+            res.compare("seasonality.overall_average", facts["seasonality.overall_average"], float(typical.mean()))
+            for idx, label in _labels(chart).items():
+                res.compare(f"seasonality.{idx}.value", facts[f"seasonality.{idx}.value"], float(typical[label]))
         elif chart.key == "rate" and cat:
             flag = sel.booleans[0]
             sub = df[df[cat].notna() & df[flag].notna()]
