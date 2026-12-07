@@ -6,6 +6,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **The column profile fits a phone.** On the Data tab it was a six-column table almost twice as wide
+  as the screen, with the summary and notes out of sight behind a sideways scroll. On phones each
+  column of the file is now its own block: name and type, completeness, distinct values, summary and
+  notes. On any screen the table can be reached and scrolled with the keyboard.
 - **Headings follow a proper outline.** Card headings on Home, the Guide, the Benchmark page and the
   Ask your data tab jumped from level 2 straight to level 4, which breaks heading navigation in a
   screen reader. They are now level 3, and the corner cell of the Home comparison table has a name.

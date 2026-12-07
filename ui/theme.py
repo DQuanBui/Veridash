@@ -515,6 +515,8 @@ table.vd-table th { position: sticky; top: 0; background: var(--vd-subtle); text
   color: var(--vd-muted); padding: 10px 12px; border-bottom: 1px solid var(--vd-border); }
 table.vd-table td { padding: 9px 12px; border-bottom: 1px solid var(--vd-divider); vertical-align: top; }
 table.vd-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+table.vd-table .lbl { display: none; }  /* cell labels, shown when the profile stacks on a phone */
+.vd-table-wrap:focus-visible { outline: 2px solid var(--vd-primary); outline-offset: 2px; }
 /* Tables inside half-width cards (the health checks) wrap instead of hiding columns behind a scroll */
 table.vd-table.fit th, table.vd-table.fit td { white-space: normal; padding: 8px 10px; }
 table.vd-table.fit td.num { white-space: nowrap; }
@@ -694,6 +696,27 @@ div[class*="st-key-card_tested"] { border-color: light-dark(#C9ECE3, rgba(94, 23
   .vd-compare .lbl { display: block; font-size: 12.5px; font-weight: 600; color: var(--vd-muted); }
   .vd-compare td.ours .lbl { color: var(--vd-accent); }
   div[class*="st-key-card"] { padding: 16px; }
+  /* Column profile: six columns do not fit, and a sideways scroll hid the summary and notes. Each
+     column of the file becomes a block: name and type, then completeness, distinct values, summary. */
+  .vd-table-wrap:has(> table.vd-table.profile) { max-height: none; }
+  table.vd-table.profile thead { display: none; }
+  table.vd-table.profile, table.vd-table.profile tbody { display: block; }
+  table.vd-table.profile tr { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; padding: 12px 14px;
+    border-bottom: 1px solid var(--vd-divider); }
+  table.vd-table.profile tr:last-child { border-bottom: none; }
+  table.vd-table.profile td { display: block; padding: 0; border: none; white-space: normal; min-width: 0;
+    overflow-wrap: anywhere; }
+  table.vd-table.profile td.name { font-size: 14.5px; }
+  table.vd-table.profile td.type { justify-self: end; }
+  table.vd-table.profile td.complete, table.vd-table.profile td.num, table.vd-table.profile td.wrap,
+  table.vd-table.profile td.notes { grid-column: 1 / -1; }
+  table.vd-table.profile td.complete { display: flex; align-items: center; gap: 10px; }
+  table.vd-table.profile td.complete .vd-complete { flex: 1; }
+  table.vd-table.profile td.num { text-align: left; }
+  table.vd-table.profile .lbl { display: inline-block; min-width: 108px; font-size: 12.5px; font-weight: 600;
+    color: var(--vd-muted); }
+  table.vd-table.profile td.wrap, table.vd-table.profile td.notes { color: var(--vd-muted); }
+  table.vd-table.profile td.wrap:empty, table.vd-table.profile td.notes:empty { display: none; }
   .vd-meter { grid-template-columns: 1fr auto; }
   .vd-checks { grid-template-columns: 1fr; }
   .vd-steps { grid-template-columns: 1fr; gap: 18px; }

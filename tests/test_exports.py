@@ -192,6 +192,32 @@ def test_data_tab_downloads(analysis):
         assert " 00:00:00" not in text  # date-only columns keep a plain date
 
 
+def test_column_profile_can_be_reached_by_keyboard_and_stacked_on_a_phone(analysis):
+    from ui.tabs.data_tab import profile_table_html
+
+    html = profile_table_html(analysis.profile.columns)
+    # A scrolling region needs a tab stop and a name, or keyboard users cannot reach the columns below.
+    assert html.startswith("<div class='vd-table-wrap' tabindex='0' role='region' aria-label='Column profile'>")
+    assert "<table class='vd-table profile'>" in html
+    n = len(analysis.profile.columns)
+    for cell in ("name", "type", "complete", "num", "wrap", "notes"):
+        assert html.count(f"<td class='{cell}'>") == n, cell
+    # On a phone the header row is hidden, so these two cells carry their own label.
+    assert html.count("<span class='lbl'>Complete</span>") == n
+    assert html.count("<span class='lbl'>Distinct values</span>") == n
+
+
+def test_column_profile_escapes_names_and_values():
+    import pandas as pd
+
+    from ui.tabs.data_tab import profile_table_html
+
+    frame = pd.DataFrame({"<b>bold</b>": ["<i>x</i>", "y"] * 10, "n": range(20)})
+    html = profile_table_html(analyze(prepare(frame.to_csv(index=False).encode(), "x.csv")).profile.columns)
+    assert "<b>bold</b>" not in html.replace("<b>&lt;b&gt;bold&lt;/b&gt;</b>", "")
+    assert "&lt;i&gt;x&lt;/i&gt;" in html
+
+
 def test_html_report_is_self_contained_and_verified(analysis):
     import re
 

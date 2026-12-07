@@ -57,13 +57,18 @@ def profile_table_html(columns: list[ColumnProfile]) -> str:
             flags.append("constant")
         if c.unit:
             flags.append(c.unit)
+        # The .lbl spans are shown only on phones, where each column becomes a stacked block
+        # and the header row is hidden.
         rows.append(
-            f"<tr><td><b>{esc(c.name)}</b></td><td>{type_badge_html(str(c.col_type))}</td>"
-            f"<td>{_completeness(c.missing_pct)}</td><td class='num'>{c.n_unique:,}</td>"
-            f"<td class='wrap'>{esc(_summary(c))}</td><td>{esc(', '.join(flags))}</td></tr>"
+            f"<tr><td class='name'><b>{esc(c.name)}</b></td><td class='type'>{type_badge_html(str(c.col_type))}</td>"
+            f"<td class='complete'><span class='lbl'>Complete</span>{_completeness(c.missing_pct)}</td>"
+            f"<td class='num'><span class='lbl'>Distinct values</span>{c.n_unique:,}</td>"
+            f"<td class='wrap'>{esc(_summary(c))}</td><td class='notes'>{esc(', '.join(flags))}</td></tr>"
         )
+    # The wrapper scrolls when a file has many columns, so it has to be reachable by keyboard.
     return (
-        "<div class='vd-table-wrap'><table class='vd-table'><thead><tr><th>Column</th><th>Type</th>"
+        "<div class='vd-table-wrap' tabindex='0' role='region' aria-label='Column profile'>"
+        "<table class='vd-table profile'><thead><tr><th>Column</th><th>Type</th>"
         "<th>Complete</th><th style='text-align:right'>Distinct</th>"
         f"<th>Summary</th><th>Notes</th></tr></thead><tbody>{''.join(rows)}</tbody></table></div>"
     )

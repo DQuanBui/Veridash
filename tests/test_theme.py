@@ -99,6 +99,15 @@ def test_small_text_never_uses_a_color_meant_for_lines():
     assert "var(--vd-accent)" in _rule(".vd-fix summary")
 
 
+def test_column_profile_stacks_on_phones_instead_of_scrolling_sideways():
+    phone = _CSS[_CSS.index("@media (max-width: 640px)"):]
+    assert "table.vd-table.profile thead { display: none; }" in phone
+    assert "table.vd-table.profile tr { display: grid;" in phone
+    assert ".vd-table-wrap:has(> table.vd-table.profile) { max-height: none; }" in phone  # no scroll inside a scroll
+    assert "display: none" in _rule("table.vd-table .lbl")  # labels are for the stacked layout only
+    assert "outline" in _rule(".vd-table-wrap:focus-visible")
+
+
 def test_chart_notes_wrap_inside_their_card():
     """Tags stay on one line, but a note under a chart is a sentence and must wrap on a phone."""
     assert "white-space: nowrap" in _rule(".vd-badge")
