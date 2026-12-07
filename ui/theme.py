@@ -467,7 +467,10 @@ div[class*="st-key-card_resume"] { padding: 10px 16px; background: var(--vd-tint
 
 /* File bar on Analyze */
 .vd-filebar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.vd-filebar .name { font-weight: 700; font-size: 16px; color: var(--vd-text); }
+/* A file name has no spaces to break at: without this a long one ran past the edge of a phone. */
+.vd-filebar .name { font-weight: 700; font-size: 16px; color: var(--vd-text); min-width: 0; max-width: 100%;
+  overflow-wrap: anywhere; }
+.vd-filebar .vd-badge { white-space: normal; max-width: 100%; border-radius: 14px; overflow-wrap: anywhere; }
 
 /* Health score */
 .vd-score { display: flex; align-items: center; gap: 18px; }
@@ -653,6 +656,9 @@ div[class*="st-key-card_tested"] { border-color: light-dark(#C9ECE3, rgba(94, 23
   background: var(--vd-subtle); }
 .vd-locked h4 { margin: 10px 0 6px 0; padding: 0; color: var(--vd-text); }
 .vd-locked p { color: var(--vd-muted); margin: 0 auto; max-width: 520px; }
+/* Example questions are sentences built from column names, so they wrap like the notes under a chart. */
+.vd-locked .vd-badge { white-space: normal; max-width: calc(100% - 8px); border-radius: 14px; overflow-wrap: anywhere;
+  text-align: left; }
 
 /* Small screens */
 /* Accessibility */

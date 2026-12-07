@@ -108,6 +108,14 @@ def test_column_profile_stacks_on_phones_instead_of_scrolling_sideways():
     assert "outline" in _rule(".vd-table-wrap:focus-visible")
 
 
+@pytest.mark.parametrize("selector", [".vd-filebar .name", ".vd-filebar .vd-badge", ".vd-locked .vd-badge"])
+def test_long_names_wrap_instead_of_running_off_a_phone(selector):
+    """File names and column names have no spaces to break at, and they are as long as the user made them."""
+    rule = _rule(selector)
+    assert "overflow-wrap: anywhere" in rule
+    assert "max-width:" in rule
+
+
 def test_chart_notes_wrap_inside_their_card():
     """Tags stay on one line, but a note under a chart is a sentence and must wrap on a phone."""
     assert "white-space: nowrap" in _rule(".vd-badge")

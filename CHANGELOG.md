@@ -6,6 +6,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **Long names stay on the screen.** On a phone, a long file name ran past the right edge and was cut
+  off, and the example questions on Ask your data did the same when column names were long. Both now
+  wrap.
 - **The column profile fits a phone.** On the Data tab it was a six-column table almost twice as wide
   as the screen, with the summary and notes out of sight behind a sideways scroll. On phones each
   column of the file is now its own block: name and type, completeness, distinct values, summary and
