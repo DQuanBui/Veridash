@@ -3,6 +3,13 @@
 Notable changes to Veridash. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **Faint text is readable.** An accessibility audit found two places below the WCAG AA contrast
+  minimum: the step numbers on the Guide (1.5:1) and the How to fix link under each data issue
+  (3.7:1). Both now use text colors that pass in light and dark mode.
+
 ## [1.8.0] - 2026-12-06
 
 ### Added

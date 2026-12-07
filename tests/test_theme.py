@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 
+import pytest
+
 from ui.theme import _CSS
 
 
@@ -27,6 +29,45 @@ def test_every_card_title_is_announced_as_a_heading():
                 if "role=" not in tag or "aria-level=" not in tag:
                     plain.append(f"{path.relative_to(root)}:{number}")
     assert not plain, f"card titles without a heading role: {plain}"
+
+
+def _token(name: str) -> tuple[str, str]:
+    """The light and dark values of a color token such as ``--vd-muted``."""
+    match = re.search(rf"{re.escape(name)}:\s*light-dark\((#[0-9A-Fa-f]{{6}}),\s*(#[0-9A-Fa-f]{{6}})\)", _CSS)
+    assert match, f"{name} is not a light-dark() pair of hex colors"
+    return match.group(1), match.group(2)
+
+
+def _contrast(foreground: str, background: str) -> float:
+    """WCAG 2 contrast ratio of two hex colors."""
+
+    def luminance(color: str) -> float:
+        channels = [int(color[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+        r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    lighter, darker = sorted((luminance(foreground), luminance(background)), reverse=True)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def test_contrast_formula():
+    assert _contrast("#000000", "#FFFFFF") == 21
+    assert round(_contrast("#0D9488", "#FFFFFF"), 2) == 3.74  # the brand teal: fine for large text only
+
+
+@pytest.mark.parametrize("token", ["--vd-text", "--vd-muted", "--vd-accent"])
+def test_text_colors_meet_aa_on_cards_in_both_modes(token):
+    """4.5:1 is the WCAG AA minimum for body text."""
+    surface = _token("--vd-surface")
+    for mode, color, background in zip(("light", "dark"), _token(token), surface, strict=True):
+        assert _contrast(color, background) >= 4.5, f"{token} on a card in {mode} mode"
+
+
+def test_small_text_never_uses_a_color_meant_for_lines():
+    """The faint line color is 1.5:1 on a card and the brand teal 3.7:1; both failed an audit as text."""
+    assert _contrast(_token("--vd-faint")[0], "#FFFFFF") < 3
+    assert "var(--vd-muted)" in _rule(".vd-step .num")
+    assert "var(--vd-accent)" in _rule(".vd-fix summary")
 
 
 def test_chart_notes_wrap_inside_their_card():

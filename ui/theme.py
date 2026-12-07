@@ -458,7 +458,8 @@ div[class*="st-key-card_resume"] { padding: 10px 16px; background: var(--vd-tint
 
 /* Step card */
 .vd-step { position: relative; }
-.vd-step .num { position: absolute; top: 18px; right: 20px; font-size: 13px; font-weight: 700; color: var(--vd-faint); }
+/* The step number is text, so it uses the muted text color: the faint line color is 1.5:1 on a card. */
+.vd-step .num { position: absolute; top: 18px; right: 20px; font-size: 13px; font-weight: 700; color: var(--vd-muted); }
 
 /* Chart card text */
 .vd-chart-title { font-size: 17px; font-weight: 650; letter-spacing: -0.01em; color: var(--vd-text); margin: 0; }
@@ -487,7 +488,8 @@ div[class*="st-key-card_resume"] { padding: 10px 16px; background: var(--vd-tint
 .vd-issue .d { font-size: 13.5px; color: var(--vd-muted); margin-top: 2px; }
 .vd-issue .w { font-size: 13.5px; color: var(--vd-text); margin-top: 4px; }
 .vd-fix { margin-top: 6px; font-size: 13.5px; color: var(--vd-text); }
-.vd-fix summary { cursor: pointer; color: var(--vd-primary); font-weight: 600; width: fit-content; }
+/* Accent, not primary: the brand teal is 3.7:1 on white, too faint for 13.5px text. */
+.vd-fix summary { cursor: pointer; color: var(--vd-accent); font-weight: 600; width: fit-content; }
 .vd-fix > div { margin-top: 4px; padding-left: 10px; border-left: 2px solid var(--vd-border); }
 
 /* Insight lists */
