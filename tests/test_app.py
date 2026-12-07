@@ -302,8 +302,11 @@ def test_an_open_file_has_headings_a_screen_reader_can_jump_between():
     at.button(key="start_retail").click().run()
     html = " ".join(m.value for m in at.markdown)
     assert "role='heading' aria-level='2'>retail_sales.csv</span>" in html  # the file is the page heading
-    titles = html.count("vd-chart-title")
-    assert titles >= 15 and html.count("aria-level='3'") + html.count('aria-level="3"') == titles
+    import re
+
+    titles = re.findall(r"<p class=['\"]vd-chart-title['\"][^>]*>", html)
+    assert len(titles) >= 15 and all("role=" in t and "aria-level=" in t for t in titles)
+    assert "<h4 aria-level='3'>Ask questions in plain English</h4>" in html  # no level is skipped
 
 
 def test_each_chart_offers_its_data_as_csv():

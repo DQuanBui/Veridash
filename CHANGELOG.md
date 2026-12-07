@@ -6,6 +6,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **Headings follow a proper outline.** Card headings on Home, the Guide, the Benchmark page and the
+  Ask your data tab jumped from level 2 straight to level 4, which breaks heading navigation in a
+  screen reader. They are now level 3, and the corner cell of the Home comparison table has a name.
 - **Faint text is readable.** An accessibility audit found two places below the WCAG AA contrast
   minimum: the step numbers on the Guide (1.5:1) and the How to fix link under each data issue
   (3.7:1). Both now use text colors that pass in light and dark mode.

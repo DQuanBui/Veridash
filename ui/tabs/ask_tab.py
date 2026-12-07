@@ -50,7 +50,7 @@ def _locked(examples: list[str]) -> None:
     chips = "".join(f"<span class='vd-badge slate' style='margin:4px'>{esc(q)}</span>" for q in examples)
     st.markdown(
         f"<div class='vd-locked'><div class='vd-icon'>{icon('lock')}</div>"
-        "<h4>Ask questions in plain English</h4>"
+        "<h4 aria-level='3'>Ask questions in plain English</h4>"
         "<p>Add a Gemini key in the sidebar to turn questions into SQL. Gemini sees only column names, "
         f"types, simple ranges and up to {CATEGORY_LABELS_FOR_AI} category labels per column, never your rows.</p>"
         f"<div style='margin-top:14px'>{chips}</div></div>",

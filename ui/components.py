@@ -119,7 +119,7 @@ def step_card(number: int, icon_name: str, title: str, text: str) -> None:
     _md(
         f'<div class="vd-card vd-step"><span class="num">0{number}</span>'
         f'<div class="vd-icon">{icon(icon_name)}</div>'
-        f"<h4>{esc(title)}</h4><p>{esc(text)}</p></div>"
+        f"<h4 aria-level='3'>{esc(title)}</h4><p>{esc(text)}</p></div>"
     )
 
 
@@ -173,8 +173,9 @@ def compare_table(left_title: str, right_title: str, rows: Iterable[tuple[str, s
         for label, left, right in rows
     )
     _md(
-        "<div class='vd-compare'><table><thead><tr><th></th>"
-        f"<th>{esc(left_title)}</th><th class='ours'>{esc(right_title)}</th></tr></thead>"
+        "<div class='vd-compare'><table><thead><tr>"
+        "<th scope='col'><span class='vd-sr'>What is compared</span></th>"
+        f"<th scope='col'>{esc(left_title)}</th><th scope='col' class='ours'>{esc(right_title)}</th></tr></thead>"
         f"<tbody>{body}</tbody></table></div>"
     )
 

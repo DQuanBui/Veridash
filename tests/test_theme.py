@@ -31,6 +31,35 @@ def test_every_card_title_is_announced_as_a_heading():
     assert not plain, f"card titles without a heading role: {plain}"
 
 
+def test_card_headings_do_not_skip_a_level():
+    """Cards sit directly under a page or section heading (level 2), so their own heading is level 3.
+    They are written as h4 for their size; aria-level tells a screen reader where they belong."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    skipping = []
+    for path in [*root.glob("ui/**/*.py"), *root.glob("views/*.py")]:
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            skipping += [f"{path.relative_to(root)}:{number}" for tag in re.findall(r"<h4[^>]*>", line)
+                         if "aria-level=" not in tag]
+    assert not skipping, f"h4 headings that skip level 3: {skipping}"
+
+
+def test_comparison_table_names_every_column():
+    from ui import components
+
+    seen: list[str] = []
+    components._md, original = seen.append, components._md
+    try:
+        components.compare_table("AI chat", "Veridash", [("Numbers", "Estimated", "Computed")])
+    finally:
+        components._md = original
+    html = seen[0]
+    assert "<th></th>" not in html  # an empty header cell is announced as nothing
+    assert html.count("scope='col'") == 3 and "scope='row'" in html
+    assert "<span class='vd-sr'>What is compared</span>" in html
+
+
 def _token(name: str) -> tuple[str, str]:
     """The light and dark values of a color token such as ``--vd-muted``."""
     match = re.search(rf"{re.escape(name)}:\s*light-dark\((#[0-9A-Fa-f]{{6}}),\s*(#[0-9A-Fa-f]{{6}})\)", _CSS)

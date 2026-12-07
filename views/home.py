@@ -279,7 +279,7 @@ STEPS = [
 ]
 st.markdown(
     "<ol class='vd-steps'>"
-    + "".join(f"<li><span class='dot' aria-hidden='true'>{i}</span><h4>{esc(t)}</h4><p>{esc(d)}</p></li>"
+    + "".join(f"<li><span class='dot' aria-hidden='true'>{i}</span><h4 aria-level='3'>{esc(t)}</h4><p>{esc(d)}</p></li>"
               for i, (t, d) in enumerate(STEPS, start=1))
     + "</ol>",
     unsafe_allow_html=True,

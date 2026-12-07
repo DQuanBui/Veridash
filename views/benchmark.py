@@ -149,5 +149,5 @@ for col, (title, text) in zip(
     strict=True,
 ):
     with col:
-        st.markdown(f"<div class='vd-card'><h4 style='margin-top:0'>{esc(title)}</h4><p>{esc(text)}</p></div>",
+        st.markdown(f"<div class='vd-card'><h4 aria-level='3' style='margin-top:0'>{esc(title)}</h4><p>{esc(text)}</p></div>",
                     unsafe_allow_html=True)
