@@ -15,6 +15,7 @@ CURRENCY_HINTS = (
     "revenue", "sales", "price", "cost", "amount", "profit", "value", "salary", "income",
     "spend", "budget", "gain", "loss", "fee", "payment", "pay", "usd",
 )
+CURRENCY_SYMBOLS = "$€£¥"
 # Shortest hint that may be matched at the end, or at the start, of a name written as one word.
 _GLUED_SUFFIX, _GLUED_PREFIX = 4, 5
 
@@ -99,14 +100,15 @@ def compact(value: float) -> str:
 def fmt_value(value: float | None, kind: str = "number") -> str:
     """Format ``value`` according to ``kind``.
 
-    Kinds: ``currency`` ($), ``percent`` (value already in percent points),
-    ``int`` (thousands separators), ``ratio`` (two decimals) and ``number``.
+    Kinds: ``currency`` (dollars), ``currency:€`` and the like (the symbol the file itself
+    uses), ``percent`` (value already in percent points), ``int`` (thousands separators),
+    ``ratio`` (two decimals) and ``number``.
     """
     if _missing(value):
         return "n/a"
-    if kind == "currency":
+    if symbol := currency_symbol(kind):
         text = compact(value)
-        return f"-${text[1:]}" if text.startswith("-") else f"${text}"
+        return f"-{symbol}{text[1:]}" if text.startswith("-") else f"{symbol}{text}"
     if kind == "percent":
         return _unsigned_zero(f"{value:,.1f}") + "%"
     if kind == "int":
@@ -139,12 +141,34 @@ def fmt_period(ts: object, grain: str) -> str:
     return t.strftime("%Y-%m-%d")
 
 
+def currency_symbol(kind: str | None) -> str | None:
+    """The symbol to print for a currency kind, or ``None`` if ``kind`` is not money.
+
+    ``currency`` is dollars, the long-standing default for a column that is money by its name
+    alone. ``currency:€`` carries the symbol found in the file, so euros are not shown as dollars.
+    """
+    if not kind or not kind.startswith("currency"):
+        return None
+    return kind.partition(":")[2] or "$"
+
+
+def currency_kind(symbol: str | None) -> str:
+    """The kind for money written with ``symbol``: ``currency`` for dollars, else ``currency:<symbol>``."""
+    return "currency" if symbol in (None, "", "$") else f"currency:{symbol}"
+
+
+def unit_label(unit: str | None) -> str:
+    """A column's unit in words for tables: ``currency (€)``, ``percent`` or an empty string."""
+    symbol = currency_symbol(unit)
+    return f"currency ({symbol})" if symbol and symbol != "$" else (unit or "")
+
+
 def metric_kind(name: str, unit: str | None = None) -> str:
     """Infer the display kind of a numeric column from its unit or name."""
     if unit == "percent":
         return "percent"
-    if unit == "currency":
-        return "currency"
+    if currency_symbol(unit):
+        return unit  # type: ignore[return-value]
     if any(hint_matches(name, h) for h in CURRENCY_HINTS):
         return "currency"
     return "number"

@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 
 from ai.factcheck import check_text
 from core.facts import Fact, FactPack
-from core.formatting import fmt_value
+from core.formatting import currency_symbol, fmt_value
 
 _DISPLAY = re.compile(r"^(?P<sign>[-+])?(?P<cur>\$)?(?P<num>[\d,]+(?:\.\d+)?)(?P<suf>[KMB])?(?P<pct>%)?$")
 _INDEXED = re.compile(r"^(?P<family>[a-z_]+)\.(?P<index>\d+)\.(?P<field>[a-z_]+)$")
@@ -163,10 +163,10 @@ def _rounded(fact: Fact, parts: dict[str, str]) -> str | None:
 
 def _spelled(fact: Fact) -> str | None:
     v = abs(float(fact.value))
-    if fact.kind not in ("currency", "number") or v < 1000:
+    if not (currency_symbol(fact.kind) or fact.kind == "number") or v < 1000:
         return None
     sign = "-" if float(fact.value) < 0 else ""
-    cur = "$" if fact.kind == "currency" else ""
+    cur = currency_symbol(fact.kind) or ""
     if v >= 1e6:
         return f"{sign}{cur}{v / 1e6:,.2f} million"
     return f"{sign}{cur}{v / 1e3:,.1f} thousand"

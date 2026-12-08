@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 import pandas as pd
 import streamlit as st
 
-from core.formatting import fmt_value, metric_kind
+from core.formatting import fmt_value, metric_kind, unit_label
 from core.pipeline import Analysis
 from core.profiler import ColType, ColumnProfile
 from core.settings import HEAVY_VISUAL_ROW_LIMIT
@@ -56,7 +56,7 @@ def profile_table_html(columns: list[ColumnProfile]) -> str:
         if c.is_constant:
             flags.append("constant")
         if c.unit:
-            flags.append(c.unit)
+            flags.append(unit_label(c.unit))
         # The .lbl spans are shown only on phones, where each column becomes a stacked block
         # and the header row is hidden.
         rows.append(
@@ -81,7 +81,7 @@ def data_dictionary(columns: list[ColumnProfile]) -> pd.DataFrame:
             {
                 "column": c.name,
                 "type": str(c.col_type),
-                "unit": c.unit or "",
+                "unit": unit_label(c.unit),
                 "missing_pct": round(c.missing_pct, 2),
                 "distinct_values": c.n_unique,
                 "summary": _summary(c),

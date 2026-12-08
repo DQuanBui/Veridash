@@ -11,6 +11,8 @@ from ai.factcheck import check_text
 from core.facts import Fact, FactPack
 from core.formatting import (
     compact,
+    currency_kind,
+    currency_symbol,
     fmt_period,
     fmt_signed_pct,
     fmt_value,
@@ -21,6 +23,7 @@ from core.formatting import (
     name_words,
     plural,
     pretty,
+    unit_label,
 )
 
 
@@ -203,3 +206,32 @@ def test_a_score_is_not_shown_in_dollars(name):
 @pytest.mark.parametrize("name", ["net_revenue_usd", "TotalSales", "base_pay", "late_fees", "cost_basis", "unitprice"])
 def test_money_columns_are_still_recognised(name):
     assert metric_kind(name) == "currency"
+
+
+@pytest.mark.parametrize(
+    ("value", "kind", "expected"),
+    [
+        (785_312.4, "currency:€", "€785.3K"), (-41.5, "currency:£", "-£41.50"), (120_000, "currency:¥", "¥120.0K"),
+        (5, "currency", "$5"), (-0.001, "currency:€", "€0"),
+    ],
+)
+def test_money_keeps_the_symbol_of_the_file(value, kind, expected):
+    assert fmt_value(value, kind) == expected
+
+
+def test_currency_kind_helpers():
+    assert [currency_symbol(k) for k in ("currency", "currency:€", "percent", "number", None)] == ["$", "€", None, None, None]
+    assert [currency_kind(s) for s in ("$", None, "€", "£")] == ["currency", "currency", "currency:€", "currency:£"]
+    assert [unit_label(u) for u in ("currency", "currency:€", "percent", None)] == ["currency", "currency (€)", "percent", ""]
+    assert metric_kind("anything", "currency:£") == "currency:£"
+    assert metric_kind("revenue") == "currency"  # money by name alone stays in dollars
+
+
+@pytest.mark.parametrize("kind", ["currency:€", "currency:£", "currency:¥"])
+@pytest.mark.parametrize("sign", [1, -1])
+def test_other_currencies_pass_the_fact_check(kind, sign):
+    for magnitude in _MAGNITUDES:
+        value = sign * magnitude
+        pack = FactPack(dataset={}, schema=[], facts=[Fact("kpi.metric", "Metric", value, kind, "kpi")])
+        claims = check_text(f"The figure is {fmt_value(value, kind)}.", pack)
+        assert claims and all(c.verified for c in claims), (value, kind, fmt_value(value, kind))

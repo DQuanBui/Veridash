@@ -20,6 +20,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from core.formatting import CURRENCY_SYMBOLS, currency_kind, currency_symbol, metric_kind
+
 
 class ColType(StrEnum):
     """Semantic column types used throughout Veridash."""
@@ -177,7 +179,8 @@ def parse_numeric(series: pd.Series) -> tuple[pd.Series, float, str | None]:
     Returns:
         ``(values, parse_ratio, unit)`` where ``values`` is float with NaN for
         unparseable cells, ``parse_ratio`` is the parseable share of non-empty
-        cells and ``unit`` is ``"currency"``, ``"percent"`` or ``None``.
+        cells and ``unit`` is ``"currency"`` (dollars), ``"currency:€"`` and the like for
+        another symbol, ``"percent"`` or ``None``.
     """
     values, ratio, unit, _ = _parse_numeric(series)
     return values, ratio, unit
@@ -210,7 +213,11 @@ def _parse_numeric(series: pd.Series) -> tuple[pd.Series, float, str | None, boo
     ratio = float(values[present].notna().mean())
     pct_share = float(filled.str.endswith("%").mean())
     cur_share = float(_matches(filled, _CURRENCY).mean())
-    unit = "percent" if pct_share > 0.5 else "currency" if cur_share > 0.5 else None
+    unit = "percent" if pct_share > 0.5 else None
+    if unit is None and cur_share > 0.5:
+        # Keep the symbol the file uses, so that euros and pounds are not shown as dollars.
+        symbols = _spread(filled).str.extract(f"([{CURRENCY_SYMBOLS}])")[0].dropna()
+        unit = currency_kind(symbols.mode().iloc[0] if len(symbols) else None)
     return values, ratio, unit, decimal_comma
 
 
@@ -403,6 +410,21 @@ def detect_column(name: str, series: pd.Series) -> tuple[ColType, pd.Series, dic
     return ColType.CATEGORY, text, extras
 
 
+def _share_currency(columns: list[ColumnProfile]) -> None:
+    """Give money columns that carry no symbol the one currency the rest of the file is written in.
+
+    A file whose prices read ``€ 12,50`` is in euros, so its plain ``revenue`` column is too.
+    Nothing is assumed when the file uses dollars, no symbol, or more than one currency.
+    """
+    symbols = {currency_symbol(c.unit) for c in columns} - {None}
+    if len(symbols) != 1 or symbols == {"$"}:
+        return
+    kind = currency_kind(symbols.pop())
+    for col in columns:
+        if col.col_type == ColType.NUMBER and col.unit is None and metric_kind(col.name) == "currency":
+            col.unit = kind
+
+
 def profile_dataframe(df: pd.DataFrame) -> Profile:
     """Detect column types, build the typed DataFrame and compute statistics."""
     n_rows = len(df)
@@ -438,6 +460,7 @@ def profile_dataframe(df: pd.DataFrame) -> Profile:
             prof.top_values = _top_values(series)
         columns.append(prof)
 
+    _share_currency(columns)
     typed_df = pd.DataFrame(typed, index=df.index)
     return Profile(
         df=typed_df,

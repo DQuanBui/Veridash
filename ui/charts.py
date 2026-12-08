@@ -11,7 +11,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from core.formatting import fmt_value, pretty
+from core.formatting import currency_symbol, fmt_value, pretty
 from core.recommender import ChartSpec
 from ui.components import chart_card
 from ui.theme import ChartTokens, chart_tokens
@@ -21,8 +21,8 @@ PLOTLY_CONFIG = {"displayModeBar": False, "responsive": True}
 
 
 def _axis_format(kind: str) -> dict:
-    if kind == "currency":
-        return {"tickprefix": "$", "tickformat": "~s"}
+    if symbol := currency_symbol(kind):
+        return {"tickprefix": symbol, "tickformat": "~s"}
     if kind == "percent":
         return {"ticksuffix": "%", "tickformat": ".0f"}
     return {"tickformat": "~s"}

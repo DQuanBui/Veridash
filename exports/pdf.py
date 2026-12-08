@@ -19,7 +19,7 @@ from fpdf.enums import XPos, YPos
 from matplotlib.ticker import FuncFormatter
 
 from ai.factcheck import fact_check
-from core.formatting import compact, fmt_value, pretty
+from core.formatting import compact, currency_symbol, fmt_value, pretty
 from core.insights_rules import Insights
 from core.pipeline import Analysis
 from core.recommender import ChartSpec
@@ -36,7 +36,7 @@ MAX_CHARTS = 4
 
 
 def _axis_formatter(kind: str) -> FuncFormatter:
-    prefix = "$" if kind == "currency" else ""
+    prefix = currency_symbol(kind) or ""
     suffix = "%" if kind == "percent" else ""
     return FuncFormatter(lambda v, _: f"{prefix}{f'{v:g}' if abs(v) < 1000 else compact(v)}{suffix}")
 

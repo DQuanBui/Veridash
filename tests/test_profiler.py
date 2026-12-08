@@ -48,7 +48,9 @@ def test_detects_core_types():
         (["$1,234.50", "$10", "$0.99"], [1234.5, 10.0, 0.99], "currency"),
         (["(123)", "45", "-6"], [-123.0, 45.0, -6.0], None),
         (["12.5%", "50%", "0%"], [12.5, 50.0, 0.0], "percent"),
-        (["€1,000", "€ 2", "€3"], [1000.0, 2.0, 3.0], "currency"),
+        (["€1,000", "€ 2", "€3"], [1000.0, 2.0, 3.0], "currency:€"),
+        (["£12.50", "£1,000", "(£3)"], [12.5, 1000.0, -3.0], "currency:£"),
+        (["¥120,000", "¥5", "¥80"], [120000.0, 5.0, 80.0], "currency:¥"),
     ],
 )
 def test_parse_numeric_formats(raw, expected, unit):
@@ -146,6 +148,29 @@ def test_day_first_note_is_shown_under_the_file_name():
     prepared = prepare(f"sold_on,units\n{rows}".encode(), "march.csv")
     assert any("sold_on is written day first" in note for note in prepared.loaded.notes)
     assert prepared.profile.get("sold_on").stats["span_days"] == 27
+
+
+def test_a_file_in_euros_is_shown_in_euros():
+    """The price column says the file is in euros, so the plain revenue column is in euros too."""
+    rows = "\n".join(f"item {i};€ {i},50;{i * 100};{i}" for i in range(1, 31))
+    prepared = prepare(f"name;price;revenue;units\n{rows}".encode(), "preise.csv")
+    units = {c.name: c.unit for c in prepared.profile.columns}
+    assert units == {"name": None, "price": "currency:€", "revenue": "currency:€", "units": None}
+
+
+@pytest.mark.parametrize(
+    ("header", "row", "expected"),
+    [
+        ("price,revenue", '"$5","100"', {"price": "currency", "revenue": None}),  # dollars are the default already
+        ("price,fee,revenue", '"€5","£2","100"', {"price": "currency:€", "fee": "currency:£", "revenue": None}),
+        ("price,headcount", '"€5","100"', {"price": "currency:€", "headcount": None}),  # not money by its name
+        ("revenue,units", '"100","3"', {"revenue": None, "units": None}),  # no symbol anywhere: nothing assumed
+    ],
+    ids=["dollars", "two-currencies", "not-money", "no-symbols"],
+)
+def test_the_file_currency_is_only_shared_when_it_is_certain(header, row, expected):
+    data = (header + "\n" + "\n".join([row] * 25)).encode()
+    assert {c.name: c.unit for c in prepare(data, "x.csv").profile.columns} == expected
 
 
 def test_currency_strings_become_numbers_in_typed_frame():

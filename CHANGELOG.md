@@ -6,6 +6,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **Euros, pounds and yen are shown as written.** Amounts such as € 1.250,00 were read correctly but
+  then printed with a dollar sign in every KPI, chart axis, insight and export. The symbol in the
+  file is now kept, and when a file is clearly in one currency its other money columns use it too.
 - **Column names are read as words, not letters.** Deciding whether a metric is summed or averaged,
   and whether it is money, looked for hints anywhere inside the name. So page_views, mileage and
   usage were averaged because they contain "age", net_revenue_after_discounts was averaged because

@@ -91,3 +91,30 @@ def test_every_formatted_value_verifies_against_its_fact(value, kind):
 def test_signed_percent_verifies():
     pack = FactPack({}, [], [Fact("c", "change", -12.345, "percent")])
     assert all(c.verified for c in check_text(f"Revenue changed {fmt_signed_pct(-12.345)}.", pack))
+
+
+def test_a_euro_file_is_reported_in_euros_from_kpis_to_exports():
+    """Symbols used to be dropped on reading and every amount printed as dollars."""
+    from ai.factcheck import fact_check
+    from exports.excel import build_excel
+    from exports.html_report import build_html_report
+    from exports.pdf import build_pdf
+    from ui.charts import figure_for
+    from ui.theme import LIGHT
+
+    regions = ("Nord", "Süd", "Ost")
+    rows = "\n".join(
+        f"2024-{1 + i % 12:02d}-{1 + i % 27:02d};{regions[i % 3]};€ {1000 + i * 10},50;{i % 7}" for i in range(120)
+    )
+    analysis = analyze(prepare(f"datum;region;revenue;units\n{rows}".encode(), "umsatz.csv"))
+    assert analysis.selection.metric == "revenue" and analysis.selection.metric_kind == "currency:€"
+    assert analysis.kpis[0].display.startswith("€")
+    texts = analysis.rule_insights.texts() + [c.insight for c in analysis.charts]
+    assert any("€" in t for t in texts) and not any("$" in t for t in texts)
+    report = fact_check(texts, analysis.facts)
+    assert report.total > 10 and not report.unverified
+    trend = next(c for c in analysis.charts if c.key == "trend")
+    assert figure_for(trend, LIGHT).layout.yaxis.tickprefix == "€"
+    html = build_html_report(analysis)
+    assert b"\xe2\x82\xac" in html  # the euro sign, in UTF-8
+    assert len(build_pdf(analysis)) > 10_000 and len(build_excel(analysis)) > 5_000

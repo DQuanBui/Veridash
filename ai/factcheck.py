@@ -35,7 +35,7 @@ from core.facts import Fact, FactPack
 _FACT_ID = re.compile(r"\b[a-z_]+(?:\.[a-z0-9_~]+)+\b")
 _ISO_DATE = re.compile(r"\b(\d{4})-(\d{2})(?:-(\d{2}))?\b")
 _NUMBER = re.compile(
-    r"(?P<cur>[$€£])?(?P<num>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
+    r"(?P<cur>[$€£¥])?(?P<num>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
     r"(?P<suffix>(?-i:[KMB])\b|\s?(?:thousand|million|billion)\b)?"
     r"(?P<pct>\s?%|\s?percent\b|\s?percentage points\b)?",
     re.IGNORECASE,
