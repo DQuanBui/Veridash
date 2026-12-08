@@ -74,8 +74,8 @@ TOUR = [
         "name": "Charts",
         "image": "charts",
         "title": "Charts picked for your data",
-        "text": "Trends, rankings, shares and what drove the latest change, each with one clear takeaway "
-                "and the query behind it.",
+        "text": "Trends, rankings, shares, what drove the latest change and how a typical year runs, each "
+                "with one clear takeaway and the query behind it.",
         "button": "See the charts",
         "action": ("analyze", "retail"),
     },

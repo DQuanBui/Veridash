@@ -14,6 +14,12 @@ versions follow [Semantic Versioning](https://semver.org/).
   no warning. Category columns with such labels are now listed with the spellings found, explained,
   given a fix and counted in the score (3 points per column, up to 12).
 
+### Changed
+- **The pictures show the app as it is.** The tour on the Home page is retaken from the current
+  screens in light and dark mode: it showed five health checks and a chart the retail example no
+  longer produces, and in dark mode the Check any text picture was cut off halfway. Most of the
+  README screenshots dated from before the redesign; all ten and the demo are retaken.
+
 ### Fixed
 - **Downloads keep the file's real name.** Accented and non-Latin letters in a file name were
   replaced by underscores, so "doanh thu tháng 3.csv" exported as "doanh_thu_th_ng_3". They are now
