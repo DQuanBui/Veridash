@@ -8,7 +8,14 @@ import pytest
 from core.engine import QueryEngine, QueryError, quote_ident
 from core.loader import load_file
 from core.profiler import profile_dataframe
-from core.recommender import build_kpis, is_measure, make_selection, pick_metric, recommend_charts
+from core.recommender import (
+    aggregation_for,
+    build_kpis,
+    is_measure,
+    make_selection,
+    pick_metric,
+    recommend_charts,
+)
 from core.samples import EXAMPLES
 
 
@@ -131,6 +138,50 @@ def test_a_file_with_only_label_numbers_counts_records():
         charts = recommend_charts(engine, profile, sel)
     assert kpis[0].label == "Records" and kpis[0].value == 48
     assert charts and all("year" not in c.title.lower() for c in charts)
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["page_views", "usage_kwh", "messages_sent", "mileage", "storage_gb", "packages_shipped", "generated_leads",
+     "operating_hours", "discount_amount", "net_revenue_after_discounts_usd", "total_price", "rating_count",
+     "revenue", "units", "market_value", "TotalSales", "totalrevenue", "discountamount", "shares"],
+)
+def test_things_that_add_up_are_summed(name):
+    """Most of these contain "age", "rate", "rating" or "discount" as letters and used to be averaged."""
+    assert aggregation_for(name) == "SUM"
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["price", "unit_price", "unit_cost", "Unit Price", "unitprice", "discount", "discount_pct", "conversion_rate",
+     "conversionrate", "avg_order_value", "revenue_per_user", "satisfaction", "performance_rating", "test_scores",
+     "customerAge", "tenure", "salaries", "feedback_score"],
+)
+def test_levels_rates_and_scores_are_averaged(name):
+    assert aggregation_for(name) == "AVG"
+
+
+def test_a_metric_named_with_an_age_inside_is_totalled_end_to_end():
+    df = pd.DataFrame({"channel": ["web", "app", "store"] * 20, "page_views": range(60), "feedback_score": [3, 4, 5] * 20})
+    profile = profile_dataframe(df)
+    sel = make_selection(profile, metric="page_views")
+    assert (sel.agg, sel.metric_label, sel.metric_kind) == ("SUM", "Total page views", "number")
+    score = make_selection(profile, metric="feedback_score")
+    assert (score.agg, score.metric_kind) == ("AVG", "number")  # an average, and not in dollars
+    with QueryEngine(profile.df) as engine:
+        kpi = build_kpis(engine, profile, sel)[0]
+    assert kpi.value == sum(range(60)) and kpi.display == "1,770"
+
+
+def test_hints_rank_columns_by_word():
+    """ "capacity" is not a city and "evaluation" is not a value."""
+    df = pd.DataFrame({
+        "capacity_band": ["low", "mid", "high"] * 20, "sales_region": ["n", "s", "e"] * 20,
+        "evaluation_count": range(60), "order_amount": [i * 2.0 for i in range(60)],
+    })
+    sel = make_selection(profile_dataframe(df))
+    assert sel.metric == "order_amount"
+    assert sel.categories[0] == "sales_region"
 
 
 def test_a_label_column_can_still_be_chosen_by_hand():

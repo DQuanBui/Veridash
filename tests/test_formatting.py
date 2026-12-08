@@ -14,9 +14,11 @@ from core.formatting import (
     fmt_period,
     fmt_signed_pct,
     fmt_value,
+    hint_matches,
     human_bytes,
     join_names,
     metric_kind,
+    name_words,
     plural,
     pretty,
 )
@@ -154,3 +156,50 @@ def test_join_names(names, expected):
 )
 def test_human_bytes(size, expected):
     assert human_bytes(size) == expected
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("unit_price", ["unit", "price"]), ("Unit Price", ["unit", "price"]), ("unitPrice", ["unit", "price"]),
+        ("TotalSalesUSD", ["total", "sales", "usd"]), ("net-revenue.2024", ["net", "revenue", "2024"]), ("", []),
+    ],
+)
+def test_name_words(name, expected):
+    assert name_words(name) == expected
+
+
+@pytest.mark.parametrize(
+    ("name", "hint"),
+    [
+        ("revenue", "revenue"), ("net_revenue_usd", "revenue"), ("TotalSales", "sales"), ("test_scores", "score"),
+        ("salaries", "salary"), ("portfolio_market_value", "market_value"),
+        ("unitprice", "price"), ("totalrevenue", "revenue"), ("revenue2024", "revenue"),  # written as one word
+    ],
+)
+def test_hint_matches_whole_words(name, hint):
+    assert hint_matches(name, hint)
+
+
+@pytest.mark.parametrize(
+    ("name", "hint"),
+    [
+        ("page_views", "age"), ("mileage", "age"), ("feedback_score", "fee"), ("coffee_cups", "fee"),
+        ("generated_leads", "rate"), ("operating_hours", "rating"), ("evaluation_notes", "value"),
+        ("capacity_band", "city"), ("market_share", "market_value"), ("value_of_market", "market_value"),
+        ("costcenter", "cost"),  # a short hint is not guessed at the start of a run-together name
+    ],
+)
+def test_hint_does_not_match_letters_inside_another_word(name, hint):
+    assert not hint_matches(name, hint)
+
+
+@pytest.mark.parametrize("name", ["feedback_score", "coffee_cups", "basis_points", "payload_size", "evaluation_score"])
+def test_a_score_is_not_shown_in_dollars(name):
+    """These contain "fee", "basis", "pay" or "value" as letters, which used to make them currency."""
+    assert metric_kind(name) == "number"
+
+
+@pytest.mark.parametrize("name", ["net_revenue_usd", "TotalSales", "base_pay", "late_fees", "cost_basis", "unitprice"])
+def test_money_columns_are_still_recognised(name):
+    assert metric_kind(name) == "currency"

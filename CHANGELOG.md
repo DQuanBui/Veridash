@@ -6,6 +6,12 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **Column names are read as words, not letters.** Deciding whether a metric is summed or averaged,
+  and whether it is money, looked for hints anywhere inside the name. So page_views, mileage and
+  usage were averaged because they contain "age", net_revenue_after_discounts was averaged because
+  of "discount", and feedback_score was shown in dollars because of "fee". Hints now have to be
+  whole words, and a word for something that adds up (amount, total, revenue) wins over one for a
+  level (price, discount).
 - **Long names stay on the screen.** On a phone, a long file name ran past the right edge and was cut
   off, and the example questions on Ask your data did the same when column names were long. Both now
   wrap.

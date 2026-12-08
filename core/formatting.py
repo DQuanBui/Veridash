@@ -7,13 +7,49 @@ written with these helpers can always be verified against the fact pack.
 from __future__ import annotations
 
 import math
+import re
 
 import pandas as pd
 
 CURRENCY_HINTS = (
     "revenue", "sales", "price", "cost", "amount", "profit", "value", "salary", "income",
-    "spend", "budget", "gain", "loss", "fee", "payment", "margin_usd", "basis", "pay",
+    "spend", "budget", "gain", "loss", "fee", "payment", "pay", "usd",
 )
+# Shortest hint that may be matched at the end, or at the start, of a name written as one word.
+_GLUED_SUFFIX, _GLUED_PREFIX = 4, 5
+
+
+def name_words(name: object) -> list[str]:
+    """The words of a column name: ``unitPrice``, ``Unit Price`` and ``unit_price`` are all ``unit``, ``price``."""
+    spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", str(name))
+    return [w for w in re.split(r"[\W_]+", spaced.lower()) if w]
+
+
+def _same_word(word: str, hint: str) -> bool:
+    """``hint`` or its plural: ``score`` matches ``scores``, ``salary`` matches ``salaries``."""
+    return word in (hint, hint + "s", hint + "es") or (hint.endswith("y") and word == hint[:-1] + "ies")
+
+
+def hint_matches(name: object, hint: str, glued: bool = True) -> bool:
+    """Whether ``hint`` appears in a column name as a word, not merely as letters inside one.
+
+    Looking for the letters made ``page_views`` an age and ``feedback_score`` a fee. A hint of
+    several words (``market_value``) must appear as those words in a row. A name written as one
+    word (``unitprice``, ``totalrevenue``) has no words to compare, so there a hint may match at
+    its end, or at its start if the hint is long enough not to be an accident. Pass
+    ``glued=False`` to leave that guess out, for callers that try whole words first.
+    """
+    words, parts = name_words(name), hint.split("_")
+    n = len(parts)
+    for i in range(len(words) - n + 1):
+        if words[i : i + n - 1] == parts[:-1] and _same_word(words[i + n - 1], parts[-1]):
+            return True
+    if glued and len(words) == 1 and n == 1 and len(words[0]) > len(hint):
+        glued = words[0]
+        if len(hint) >= _GLUED_SUFFIX and (glued.endswith(hint) or glued.endswith(hint + "s")):
+            return True
+        return len(hint) >= _GLUED_PREFIX and glued.startswith(hint)
+    return False
 
 
 def _trim(text: str) -> str:
@@ -109,8 +145,7 @@ def metric_kind(name: str, unit: str | None = None) -> str:
         return "percent"
     if unit == "currency":
         return "currency"
-    lowered = name.lower()
-    if any(h in lowered for h in CURRENCY_HINTS):
+    if any(hint_matches(name, h) for h in CURRENCY_HINTS):
         return "currency"
     return "number"
 

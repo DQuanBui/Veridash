@@ -16,7 +16,15 @@ import pandas as pd
 
 from core.engine import QueryEngine, quote_ident, sql_literal
 from core.facts import Fact
-from core.formatting import fmt_period, fmt_signed_pct, fmt_value, metric_kind, pretty
+from core.formatting import (
+    fmt_period,
+    fmt_signed_pct,
+    fmt_value,
+    hint_matches,
+    metric_kind,
+    name_words,
+    pretty,
+)
 from core.profiler import ColType, Profile
 from core.settings import HEAVY_VISUAL_ROW_LIMIT, SCATTER_MAX_POINTS
 
@@ -28,6 +36,17 @@ METRIC_PRIORITY = (
 AVG_HINTS = (
     "price", "rate", "ratio", "pct", "percent", "score", "rating", "satisfaction", "age",
     "tenure", "salary", "margin", "discount", "avg", "mean", "nps", "temperature",
+)
+# Words that say a value is already an average or a ratio, whatever it is an average of. "unit"
+# is the singular only: unit_price and unit_cost are per unit, units is a quantity.
+AVERAGE_WORDS = frozenset({
+    "avg", "average", "mean", "median", "rate", "rates", "ratio", "ratios", "pct", "percent", "percentage",
+    "per", "unit",
+})
+# Words for things that add up. They win over AVG_HINTS: a discount_amount is an amount.
+ADDITIVE_HINTS = (
+    "revenue", "sales", "amount", "total", "profit", "cost", "spend", "quantity", "qty", "units", "count",
+    "income", "volume",
 )
 CATEGORY_HINTS = (
     "region", "category", "segment", "channel", "department", "sector", "type", "country",
@@ -140,11 +159,12 @@ def _usable_numeric(profile: Profile) -> list[str]:
 
 
 def _priority_index(name: str, hints: tuple[str, ...]) -> int:
+    """Rank of a column name against a list of hints, best first: the name itself, then a word of it."""
     lowered = name.lower()
     for i, hint in enumerate(hints):
         if lowered == hint:
             return i * 2
-        if hint in lowered:
+        if hint_matches(name, hint):
             return i * 2 + 1
     return len(hints) * 2 + 1
 
@@ -159,12 +179,12 @@ def is_measure(name: str) -> bool:
     >>> [is_measure(n) for n in ("revenue", "fiscal_year", "ZipCode", "order_number", "sales_per_day")]
     [True, False, False, False, True]
     """
-    words = [w for w in re.split(r"[\W_]+", re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name).lower()) if w]
+    words = name_words(name)
     if not words:
         return True
     if words[-1] in LABEL_ENDINGS:
         return False
-    if any(hint in "_".join(words) for hint in METRIC_PRIORITY):
+    if any(hint_matches(name, hint) for hint in METRIC_PRIORITY):
         return True  # "month_sales" is sales
     return not any(w in LABEL_WORDS and (i == 0 or words[i - 1] != "per") for i, w in enumerate(words))
 
@@ -189,12 +209,34 @@ def pick_metric(profile: Profile, override: str | None = None) -> str | None:
 
 
 def aggregation_for(metric: str | None) -> str:
-    """SUM for additive measures, AVG for rates, scores, prices and label-like numbers."""
+    """SUM for additive measures, AVG for rates, scores, prices and label-like numbers.
+
+    The name is read as words, in this order:
+
+    1. A word that says the value is already an average or a ratio (``avg_order_value``,
+       ``conversion_rate``, ``revenue_per_user``, ``unit_cost``) means AVG.
+    2. A word for something that adds up (``discount_amount``, ``total_price``) means SUM, even
+       next to a word from the next step.
+    3. A word for a level or a score (``price``, ``rating``, ``age``, ``discount``) means AVG.
+    4. Anything else is summed.
+
+    Words, not letters: ``page_views`` and ``mileage`` are not ages, and
+    ``net_revenue_after_discounts`` is revenue.
+    """
     if metric is None:
         return "COUNT"
     if not is_measure(metric):
         return "AVG"  # only reachable by an explicit choice; an average year at least means something
-    return "AVG" if any(h in metric.lower() for h in AVG_HINTS) else "SUM"
+    if set(name_words(metric)) & AVERAGE_WORDS:
+        return "AVG"
+    # Whole words first. Only a name with none is read as letters run together, so that
+    # "discount" is a discount before it is something ending in "count".
+    for glued in (False, True):
+        if any(hint_matches(metric, h, glued=glued) for h in ADDITIVE_HINTS):
+            return "SUM"
+        if any(hint_matches(metric, h, glued=glued) for h in AVG_HINTS):
+            return "AVG"
+    return "SUM"
 
 
 def pick_date(profile: Profile, override: str | None = None) -> str | None:
