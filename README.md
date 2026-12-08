@@ -6,8 +6,8 @@ Veridash turns a clean CSV or Excel file into a health check, a column profile, 
 written insights and ready-to-use exports in seconds, and shows exactly what changed between two versions of a
 file. Every number is computed by code and shown next to the
 exact query that produced it, and any AI-written sentence is fact-checked against those results. A public
-trust benchmark measures how well those checks work: the fact-check catches 96.0% of
-1,004 planted wrong numbers with 0 false alarms.
+trust benchmark measures how well those checks work: the fact-check catches 96.1% of
+1,028 planted wrong numbers with 0 false alarms.
 
 **Live demo:** [veridash.streamlit.app](https://veridash.streamlit.app)
 
@@ -78,7 +78,8 @@ exports for Excel, PDF and Power BI. A second file can be compared with the firs
 - **See gaps at a glance:** the column profile shows how complete each column is as a small bar.
 
 ### Smart charts and KPIs
-- **Chosen by data shape:** trends over time, what drove the latest change, the typical month or weekday,
+- **Chosen by data shape:** trends over time with the year-over-year change, what drove the latest change,
+  the typical month or weekday,
   top-N rankings, share of total, rates by group, distributions,
   spread by group, a correlation heatmap and a scatter of the strongest pair.
 - **One-sentence insights:** each chart states what it shows, using numbers from its own query.
@@ -268,15 +269,15 @@ its published results go out of date. The same scores are shown on the app's Ben
 
 | Check | Result |
 |---|---|
-| Planted wrong numbers caught by the fact-check | 964 of 1,004 (96.0%) |
-| Correct sentences wrongly flagged | 0 of 547 |
-| Near misses, such as $785.3K written as $785.6K | 220 of 232 caught |
+| Planted wrong numbers caught by the fact-check | 988 of 1,028 (96.1%) |
+| Correct sentences wrongly flagged | 0 of 566 |
+| Near misses, such as $785.3K written as $785.6K | 226 of 238 caught |
 | Another group's number | 143 of 145 caught |
-| Flipped direction | 18 of 19 caught |
+| Flipped direction | 21 of 22 caught |
 | Harmful queries blocked by the query guard | 38 of 38 |
 | File, network and setting attacks blocked by the sandbox alone | 17 of 17 |
 | Harmless queries that still run | 25 of 25 |
-| Numbers matching an independent pandas recomputation, including both comparisons | 257 of 257 |
+| Numbers matching an independent pandas recomputation, including both comparisons | 263 of 263 |
 
 Every remaining miss is a wrong number that happens to equal another real figure in the same file, which no
 number check can tell apart.

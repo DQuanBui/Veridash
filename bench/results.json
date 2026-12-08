@@ -1,18 +1,18 @@
 {
-  "generated": "2026-12-06",
+  "generated": "2026-12-08",
   "factcheck": {
-    "correct_sentences": 547,
+    "correct_sentences": 566,
     "false_alarms": 0,
     "false_alarm_pct": 0.0,
-    "planted_errors": 1004,
-    "caught": 964,
-    "catch_pct": 96.0,
+    "planted_errors": 1028,
+    "caught": 988,
+    "catch_pct": 96.1,
     "correct": [
       {
         "key": "exact",
         "title": "Exact number",
         "example": "Revenue is $785.3K.",
-        "cases": 232,
+        "cases": 238,
         "flagged": 0,
         "rate_pct": 0.0,
         "misses": []
@@ -21,7 +21,7 @@
         "key": "rounded",
         "title": "Rounded further",
         "example": "$785.3K written as $785K",
-        "cases": 153,
+        "cases": 158,
         "flagged": 0,
         "rate_pct": 0.0,
         "misses": []
@@ -30,7 +30,7 @@
         "key": "spelled",
         "title": "Scale in words",
         "example": "$785.3K written as $785.3 thousand",
-        "cases": 87,
+        "cases": 89,
         "flagged": 0,
         "rate_pct": 0.0,
         "misses": []
@@ -39,7 +39,7 @@
         "key": "direction",
         "title": "Direction word",
         "example": "-1.1% written as fell by 1.1%",
-        "cases": 19,
+        "cases": 22,
         "flagged": 0,
         "rate_pct": 0.0,
         "misses": []
@@ -48,7 +48,7 @@
         "key": "signed",
         "title": "Explicit sign",
         "example": "+67.1% for a 67.1% rise",
-        "cases": 19,
+        "cases": 22,
         "flagged": 0,
         "rate_pct": 0.0,
         "misses": []
@@ -68,9 +68,9 @@
         "key": "near_miss",
         "title": "Near miss",
         "example": "$785.3K changed to $785.6K",
-        "cases": 232,
-        "flagged": 220,
-        "rate_pct": 94.8,
+        "cases": 238,
+        "flagged": 226,
+        "rate_pct": 95.0,
         "misses": [
           "[retail] Correlation of cost and discount is 0.03.",
           "[retail] Correlation of units and unit_price is 0.03.",
@@ -83,9 +83,9 @@
         "key": "off_10pct",
         "title": "10% too high",
         "example": "$785.3K changed to $863.8K",
-        "cases": 232,
-        "flagged": 218,
-        "rate_pct": 94.0,
+        "cases": 238,
+        "flagged": 224,
+        "rate_pct": 94.1,
         "misses": [
           "[retail] Distinct category values is 6.",
           "[retail] South comes to 26.6%.",
@@ -98,8 +98,8 @@
         "key": "wrong_unit",
         "title": "Wrong unit",
         "example": "$785.3K changed to $785.3M",
-        "cases": 155,
-        "flagged": 154,
+        "cases": 158,
+        "flagged": 157,
         "rate_pct": 99.4,
         "misses": [
           "[retail] Distinct category values is 5,000."
@@ -109,9 +109,9 @@
         "key": "digit_swap",
         "title": "Swapped digits",
         "example": "$785.3K changed to $758.3K",
-        "cases": 221,
-        "flagged": 211,
-        "rate_pct": 95.5,
+        "cases": 227,
+        "flagged": 217,
+        "rate_pct": 95.6,
         "misses": [
           "[retail] Number of columns is 01.",
           "[retail] Apparel comes to $029.1K.",
@@ -136,9 +136,9 @@
         "key": "sign_flip",
         "title": "Flipped direction",
         "example": "+67.1% changed to -67.1%",
-        "cases": 19,
-        "flagged": 18,
-        "rate_pct": 94.7,
+        "cases": 22,
+        "flagged": 21,
+        "rate_pct": 95.5,
         "misses": [
           "[hr] Change from first to last complete quarter is +1.1%."
         ]
@@ -605,28 +605,28 @@
     ]
   },
   "crosscheck": {
-    "checked": 257,
-    "matched": 257,
+    "checked": 263,
+    "matched": 263,
     "datasets": [
       {
         "dataset": "Retail sales",
-        "checked": 67,
-        "matched": 67,
-        "headline": 72,
+        "checked": 69,
+        "matched": 69,
+        "headline": 74,
         "mismatches": []
       },
       {
         "dataset": "HR workforce",
-        "checked": 61,
-        "matched": 61,
-        "headline": 67,
+        "checked": 63,
+        "matched": 63,
+        "headline": 69,
         "mismatches": []
       },
       {
         "dataset": "Investment portfolio",
-        "checked": 85,
-        "matched": 85,
-        "headline": 90,
+        "checked": 87,
+        "matched": 87,
+        "headline": 92,
         "mismatches": []
       },
       {

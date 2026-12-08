@@ -206,6 +206,60 @@ def _daily(days: int, start: str = "2024-01-01") -> pd.DataFrame:
     return pd.DataFrame({"date": dates.astype(str), "sales": sales, "store": ["ab"[i % 2] for i in range(days)]})
 
 
+def test_trend_compares_the_last_month_with_the_same_month_a_year_earlier():
+    spec = _chart_for(_daily(731, "2023-01-01"), "trend")  # 2023 and 2024 in full
+    facts = {f.id: f.value for f in spec.facts}
+    december = lambda year: sum(100.0 + 20 * d.day_of_week for d in pd.date_range(f"{year}-12-01", f"{year}-12-31"))  # noqa: E731
+    assert facts["trend.last_period"] == "Dec 2024" and facts["trend.yoy_period"] == "Dec 2023"
+    assert facts["trend.yoy_value"] == pytest.approx(december(2023))
+    assert facts["trend.yoy_change_pct"] == pytest.approx(100 * (december(2024) - december(2023)) / december(2023))
+    assert any(note.startswith("Dec 2024 against Dec 2023, a year earlier: ") for note in spec.notes)
+
+
+@pytest.mark.parametrize(
+    ("days", "start", "grain"),
+    [
+        (300, "2024-01-01", None),  # under a year of months: nothing to compare with
+        (731, "2023-01-01", "week"),  # weeks do not line up from one year to the next
+        (731, "2023-01-01", "day"),
+    ],
+    ids=["short", "weekly", "daily"],
+)
+def test_no_year_over_year_without_the_same_period_a_year_back(days, start, grain):
+    profile = profile_dataframe(_daily(days, start))
+    sel = make_selection(profile, grain=grain)
+    with QueryEngine(profile.df) as engine:
+        trend = next(c for c in recommend_charts(engine, profile, sel) if c.key == "trend")
+    assert not any("yoy" in f.id for f in trend.facts)
+    assert not any("a year earlier" in note for note in trend.notes)
+
+
+def test_year_over_year_uses_the_last_complete_period_and_works_by_quarter():
+    df = _daily(731 + 10, "2023-01-01")  # ten days into January 2025, which is left out
+    monthly = {f.id: f.value for f in _chart_for(df, "trend").facts}
+    assert (monthly["trend.last_period"], monthly["trend.yoy_period"]) == ("Dec 2024", "Dec 2023")
+    profile = profile_dataframe(df)
+    with QueryEngine(profile.df) as engine:
+        charts = recommend_charts(engine, profile, make_selection(profile, grain="quarter"))
+    quarterly = {f.id: f.value for f in next(c for c in charts if c.key == "trend").facts}
+    assert (quarterly["trend.last_period"], quarterly["trend.yoy_period"]) == ("Q4 2024", "Q4 2023")
+
+
+def test_year_over_year_finding_states_the_direction_and_passes_the_fact_check():
+    from ai.factcheck import check_text, fact_check
+    from core.pipeline import analyze, prepare
+
+    ex = EXAMPLES["retail"]
+    analysis = analyze(prepare(ex.read_bytes(), ex.filename))
+    finding = next(s for s in analysis.rule_insights.findings if "a year earlier" in s.text)
+    yoy = analysis.facts.by_id()["trend.yoy_change_pct"]
+    assert f"is {'up' if yoy.value > 0 else 'down'} {yoy.display.lstrip('-')} on Dec 2023" in finding.text
+    assert not fact_check([finding.text], analysis.facts).unverified
+    # The same figure with the direction reversed must be caught.
+    wrong = finding.text.replace(" is up ", " is down ") if yoy.value > 0 else finding.text.replace(" is down ", " is up ")
+    assert not all(c.verified for c in check_text(wrong, analysis.facts))
+
+
 def test_seasonality_by_month_needs_two_years_and_matches_pandas():
     df = _daily(731, "2023-01-01")  # 2023 and 2024 in full
     spec = _chart_for(df, "seasonality")

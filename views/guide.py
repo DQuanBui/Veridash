@@ -186,6 +186,7 @@ with st.expander("How charts are chosen"):
   label a row, such as a year, a postcode or an order number, are never chosen; if a file has no other
   numbers, its records are counted.
 - **Trend** when there is a date column, grouped by day, week, month or quarter depending on the date span.
+  By month or quarter, the last complete period is also compared with the same one a year earlier.
 - **What drove the latest change:** for totals and counts, how much each group added or removed
   between the last two complete periods. The bars add up to the total change.
 - **A typical year or week:** for totals and counts, the average of each calendar month once the file

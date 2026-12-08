@@ -461,6 +461,20 @@ def _trend(engine: QueryEngine, profile: Profile, sel: Selection) -> ChartSpec |
     ]
     if change is not None:
         spec.facts.append(_f(k, "change_pct", f"Change from first to last complete {g}", change, "percent"))
+    if g in ("month", "quarter"):
+        # The same month or quarter a year earlier: the fair comparison when the metric is seasonal,
+        # which the change from the first period to the last is not.
+        year_ago = pd.Timestamp(last["period"]) - pd.DateOffset(years=1)
+        earlier = complete[pd.to_datetime(complete["period"]) == year_ago]
+        yoy = _pct_change(earlier[y].iloc[0], last[y]) if len(earlier) else None
+        if yoy is not None:
+            was, now = fmt_period(year_ago, g), fmt_period(last["period"], g)
+            spec.facts += [
+                _f(k, "yoy_period", f"Same {g} a year before the last complete {g}", was, "text"),
+                _f(k, "yoy_value", f"{sel.metric_label} in {was}", earlier[y].iloc[0], sel.value_kind),
+                _f(k, "yoy_change_pct", f"Change in {now} against {was}, a year earlier", yoy, "percent"),
+            ]
+            spec.notes.append(f"{now} against {was}, a year earlier: {fmt_signed_pct(yoy)}")
     direction = "rose" if (change or 0) > 0 else "fell" if (change or 0) < 0 else "held steady"
     change_txt = f" ({fmt_signed_pct(change)})" if change is not None else ""
     spec.insight = (

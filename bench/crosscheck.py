@@ -138,6 +138,11 @@ def cross_check(key: str, analysis: Analysis) -> CrossCheck:
             if "trend.change_pct" in facts:
                 first, last = complete.iloc[0], complete.iloc[-1]
                 res.compare("trend.change_pct", facts["trend.change_pct"], 100.0 * (last - first) / abs(first))
+            if "trend.yoy_change_pct" in facts:
+                year_ago = complete[complete.index == complete.index[-1] - pd.DateOffset(years=1)].iloc[0]
+                res.compare("trend.yoy_value", facts["trend.yoy_value"], year_ago)
+                res.compare("trend.yoy_change_pct", facts["trend.yoy_change_pct"],
+                            100.0 * (complete.iloc[-1] - year_ago) / abs(year_ago))
         elif chart.key in ("top", "top_secondary") and cat:
             values = _grouped(df[df[cat].notna()], cat, sel)
             _check_groups(res, chart, values)

@@ -6,6 +6,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Year over year.** With monthly or quarterly data that goes back far enough, the trend chart and
+  the insights compare the last complete period with the same month or quarter a year earlier,
+  which is the fair comparison when a metric is seasonal. The benchmark recomputes it with pandas.
 - **The health check spots one label spelled two ways.** North and north, or New York with one space
   and with two, are the same group but were counted as two, splitting its total across two bars with
   no warning. Category columns with such labels are now listed with the spellings found, explained,

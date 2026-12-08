@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from core.facts import Fact, FactPack
-from core.formatting import fmt_signed_pct, pretty
+from core.formatting import fmt_signed_pct, fmt_value, pretty
 from core.health import HealthReport
 from core.recommender import ChartSpec, Selection, strength
 
@@ -159,6 +159,18 @@ def generate_rule_insights(
                 f"{metric} peaked in {_v(f, 'trend.peak_period')} at {_v(f, 'trend.peak_value')}, versus "
                 f"{_v(f, 'trend.first_value')} in {_v(f, 'trend.first_period')}.",
                 ["trend.peak_period", "trend.peak_value", "trend.first_value", "trend.first_period"],
+            )
+        )
+    if trend and "trend.yoy_change_pct" in f:
+        yoy = float(f["trend.yoy_change_pct"].value)
+        size = fmt_value(abs(yoy), "percent")
+        moved = f"is level with {_v(f, 'trend.yoy_period')}" if size == fmt_value(0, "percent") else (
+            f"is {'up' if yoy > 0 else 'down'} {size} on {_v(f, 'trend.yoy_period')}")
+        findings.append(
+            Statement(
+                f"{metric} in {_v(f, 'trend.last_period')} {moved}, the same {selection.grain} a year earlier "
+                f"({_v(f, 'trend.yoy_value')}).",
+                ["trend.last_period", "trend.yoy_change_pct", "trend.yoy_period", "trend.yoy_value"],
             )
         )
     drivers = _chart(charts, "drivers")
