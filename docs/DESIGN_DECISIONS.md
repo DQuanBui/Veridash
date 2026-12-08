@@ -20,6 +20,7 @@ Each section ends with where the decision lives in the code.
 15. [Comparing two files in one stacked table](#15-comparing-two-files-in-one-stacked-table)
 16. [Reading a messy file only as far as it can be proved](#16-reading-a-messy-file-only-as-far-as-it-can-be-proved)
 17. [Sending a failed draft back once](#17-sending-a-failed-draft-back-once)
+18. [Column names are read as words](#18-column-names-are-read-as-words)
 
 ---
 
@@ -381,3 +382,30 @@ should be shown as failing).
 an unverified number look verified.
 
 **In the code.** `ai/insights_ai.py` (`_corrected`, `build_correction_prompt`) and `tests/test_ai.py`.
+
+## 18. Column names are read as words
+
+**Context.** Veridash has no schema to consult, so it reads intent from column names: which column is the
+main metric, whether it is summed or averaged, whether it is money. The first version looked for hint words
+anywhere inside a name. That made `page_views`, `mileage` and `usage_kwh` ages (they contain "age") and
+averaged them, averaged `net_revenue_after_discounts`, and printed `feedback_score` in dollars because it
+contains "fee". Each is a confident, wrong default on the first screen a user sees.
+
+**Decision.** A name is split into words (at separators and at camelCase boundaries) and a hint must be one
+of them, plural allowed. The aggregation is then decided in a fixed order: a word saying the value is already
+an average or a ratio (`avg`, `rate`, `per`, `unit`) means AVG; a word for something that adds up (`amount`,
+`total`, `revenue`, `count`) means SUM, even beside a level word; a level word (`price`, `rating`, `age`,
+`discount`) means AVG; anything else is summed. A name written as one word, such as `unitprice`, has no
+words to compare, so a hint may match its ending, but only after whole words have been tried.
+
+**Alternatives considered.** *Keeping substring matching with a list of exceptions* (the exceptions never
+end) or *asking the AI to classify the columns* (not available without a key, not reproducible, and a wrong
+guess would be invisible). The sidebar already lets the user override the choice in one click.
+
+**Trade-off.** A name in another language, or an unusual abbreviation, matches nothing and falls back to a
+sum in plain numbers. That default is at least predictable, and the unit found in the data itself (a
+currency symbol, a percent sign) still wins over the name.
+
+**In the code.** `core/formatting.py` (`name_words`, `hint_matches`, `metric_kind`) and
+`core/recommender.py` (`aggregation_for`, `is_measure`), with the cases in `tests/test_formatting.py` and
+`tests/test_recommender.py`.

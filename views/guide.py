@@ -250,6 +250,8 @@ with st.expander("Limitations"):
         f"""
 - One tidy table at a time; it does not join files or unpivot layouts. Compare lines up two versions of the
   same table, and a renamed column counts as one removed and one added.
+- Money is shown with the symbol found in the file ($, €, £ or ¥). A money column with no symbol in a
+  file that has none is shown in dollars.
 - A column where every date could be read either way, such as 03/04/2024 with no day above 12, is read
   month first; the same goes for 1,234 with no decimals in sight, which is read as a thousand.
 - Correlations and group differences show association, not cause, and are not significance-tested.

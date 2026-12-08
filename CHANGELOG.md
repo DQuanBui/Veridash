@@ -3,7 +3,7 @@
 Notable changes to Veridash. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.9.0] - 2026-12-07
 
 ### Added
 - **Year over year.** With monthly or quarterly data that goes back far enough, the trend chart and

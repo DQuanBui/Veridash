@@ -68,11 +68,14 @@ exports for Excel, PDF and Power BI. A second file can be compared with the firs
   problem dominates.
 - **Plain-English issues:** every issue has a severity, a "why it matters" line and a practical "how to fix"
   step with Excel and Power Query pointers, also included in the Excel and PDF reports.
-- **Smart parsing:** currency, percentages and accounting negatives such as (123) are read as numbers, and so
+- **Smart parsing:** currency in dollars, euros, pounds or yen (shown with its own symbol), percentages and
+  accounting negatives such as (123) are read as numbers, and so
   are decimal commas (1.234,56) and day-first dates (13/06/2024) when the column settles which is meant.
 - **Reads exports as they come:** a title above the header row, a closing Total row, an empty first sheet,
   gaps typed as "-" or "N/A" and files saved as Windows-1252 or UTF-16 are handled, and a note under the
   file name says what was done.
+- **Names read as words:** whether a metric is summed or averaged, and whether it is money, comes from the
+  words of its name, so page_views is a total and feedback_score is not a fee.
 - **Take the clean data with you:** the Data tab downloads the cleaned data (or just the rows matching a
   search) and a data dictionary describing every column.
 - **See gaps at a glance:** the column profile shows how complete each column is as a small bar.
@@ -112,6 +115,8 @@ exports for Excel, PDF and Power BI. A second file can be compared with the firs
 - **What changed, at a glance:** rows, the main metric, data health and columns side by side for a before and
   an after file, such as last month's export and this month's.
 - **Where the change came from:** a diverging chart and a table of the groups that moved the metric most.
+- **Read the same way:** a title, a Total row or a different sheet in one of the two files is noted under
+  its name, so a difference in reading is not mistaken for a difference in the data.
 - **Column and record changes:** columns added, removed or retyped, and, with a shared ID column, the records
   that are new, gone or changed.
 - **Fact-checked and traceable:** a plain-English summary whose numbers all pass the fact-check, the SQL behind
@@ -260,7 +265,7 @@ flowchart LR
 | Comparison | Column, health, metric and record changes, groups missing from one file, rounding, and a fully verified summary |
 | App | Every page renders, all three examples run end to end without a key, and edge-case files do not break |
 
-All 549 automated tests pass on every push (GitHub Actions), and the codebase is lint-clean under Ruff.
+All 694 automated tests pass on every push (GitHub Actions), and the codebase is lint-clean under Ruff.
 
 ### Trust benchmark
 
