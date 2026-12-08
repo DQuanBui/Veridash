@@ -12,6 +12,9 @@ versions follow [Semantic Versioning](https://semver.org/).
   given a fix and counted in the score (3 points per column, up to 12).
 
 ### Fixed
+- **An empty column is reported, not just dropped.** A named column with no values at all used to
+  disappear from the analysis without a word. A note under the file name now says which columns
+  were left out.
 - **Compare says how each file was read, and which one failed.** A skipped title, a Total row left
   out or the sheet that was opened is now noted under the file names, since a difference in how two
   files were read could pass for a difference in the data. When a file cannot be read, the message

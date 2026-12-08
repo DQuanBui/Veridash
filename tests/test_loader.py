@@ -273,6 +273,27 @@ def test_column_cleaning_strips_and_dedupes():
     assert clean_columns([" a ", "a", "", "Unnamed: 3", "A"]) == ["a", "a_2", "column_3", "column_4", "A_3"]
 
 
+@pytest.mark.parametrize(
+    ("data", "note"),
+    [
+        (b"a,notes,b\n1,,2\n3,,4\n", "Left out the column notes: it has no values."),
+        (b"a,notes,b,comments\n1,,2,\n3,,4,\n", "Left out 2 columns that have no values: notes and comments."),
+        (b"a,p,q,r,s\n1,,,,\n3,,,,\n", "Left out 4 columns that have no values: p, q, r and 1 more."),
+    ],
+)
+def test_an_empty_named_column_is_reported_not_just_dropped(data, note):
+    lf = load_file(data, "x.csv")
+    assert note in lf.notes
+    assert "notes" not in lf.df.columns and "p" not in lf.df.columns
+
+
+@pytest.mark.parametrize("data", [b"a,b,,\n1,2,,\n3,4,,\n", b"a,b\n1,2\n3,4\n", b"a,b\n1,\n,4\n"])
+def test_nothing_is_said_about_unnamed_or_partly_filled_columns(data):
+    lf = load_file(data, "x.csv")
+    assert not any("Left out" in note for note in lf.notes)
+    assert list(lf.df.columns) == ["a", "b"]
+
+
 def test_empty_file_rejected():
     with pytest.raises(LoadError, match="empty"):
         load_file(b"", "x.csv")

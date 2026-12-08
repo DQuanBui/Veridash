@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 
 import pandas as pd
 
+from core.formatting import join_names
 from core.settings import MAX_COLUMNS, MAX_FILE_MB, MAX_ROWS
 
 # Byte-order marks, longest first: the UTF-32 marks start with the UTF-16 ones.
@@ -145,13 +146,17 @@ def sniff_delimiter(text: str) -> str:
         return best if counts[best] > 0 else ","
 
 
+# The name pandas gives a column whose header cell is empty.
+_UNNAMED = re.compile(r"Unnamed: \d+(_level_\d+)?")
+
+
 def clean_columns(columns: list[object]) -> list[str]:
     """Strip names, name blank/unnamed columns and make every name unique."""
     cleaned: list[str] = []
     seen: dict[str, int] = {}
     for i, col in enumerate(columns, start=1):
         name = re.sub(r"\s+", " ", str(col)).strip()
-        if not name or name.lower() == "nan" or re.fullmatch(r"Unnamed: \d+(_level_\d+)?", name):
+        if not name or name.lower() == "nan" or _UNNAMED.fullmatch(name):
             name = f"column_{i}"
         base = name
         if base.lower() in seen:
@@ -255,14 +260,20 @@ def _skip_csv_preamble(text: str, delimiter: str) -> tuple[str, int]:
     return text[stream.tell():], starts[header]
 
 
-def _validate_frame(df: pd.DataFrame) -> tuple[pd.DataFrame, bool]:
+def _validate_frame(df: pd.DataFrame) -> tuple[pd.DataFrame, bool, list[str]]:
     """Apply shape checks shared by CSV and Excel inputs.
 
-    Returns the cleaned frame and whether any column names were changed.
+    Returns the cleaned frame, whether any column names were changed, and the names of the
+    columns that were left out because they hold no values at all.
     """
     df = df.dropna(axis=0, how="all")
     if df.shape[0] == 0:
         raise LoadError("The file has column headers but no data rows.")
+    # A named column with nothing in it would otherwise just vanish from the analysis.
+    empty = [
+        str(c).strip() for c in df.columns[df.isna().all(axis=0)]
+        if str(c).strip() and not _UNNAMED.fullmatch(str(c))
+    ]
     df = df.dropna(axis=1, how="all")
     if df.shape[1] == 0:
         raise LoadError("No columns were found. Check that the file has a header row.")
@@ -281,7 +292,7 @@ def _validate_frame(df: pd.DataFrame) -> tuple[pd.DataFrame, bool]:
         )
     before = [str(c) for c in df.columns]
     df.columns = clean_columns(list(df.columns))
-    return df.reset_index(drop=True), before != list(df.columns)
+    return df.reset_index(drop=True), before != list(df.columns), empty
 
 
 def read_csv_bytes(data: bytes) -> tuple[pd.DataFrame, str, str, int]:
@@ -424,7 +435,12 @@ def load_file(data: bytes, filename: str, sheet: str | None = None) -> LoadedFil
             f"Skipped {skipped} {'row' if skipped == 1 else 'rows'} above the header, such as a title or "
             f"notes. The column names come from row {skipped + 1}."
         )
-    df, renamed = _validate_frame(raw)
+    df, renamed, empty = _validate_frame(raw)
+    if empty:
+        notes.append(
+            f"Left out the column {empty[0]}: it has no values." if len(empty) == 1
+            else f"Left out {len(empty)} columns that have no values: {join_names(empty)}."
+        )
     df, total_dropped = drop_total_row(df)
     if total_dropped:
         notes.append("Left out the last row: it is a total of the rows above and would have been counted twice.")
