@@ -6,7 +6,7 @@ import streamlit as st
 
 from ai.factcheck import fact_check, highlight_html
 from core.compare import Comparison, compare
-from core.formatting import fmt_signed_pct, fmt_value, pretty
+from core.formatting import file_stem, fmt_signed_pct, fmt_value, pretty
 from core.loader import LoadError, file_hash
 from core.samples import COMPARE_EXAMPLES
 from core.settings import CACHE_TTL_S, MAX_FILE_MB
@@ -250,7 +250,7 @@ def _results(c: Comparison) -> None:
         st.caption("Both files are stacked into one table, data, with a _file column saying which file each row "
                    "came from. Files are processed in memory and never stored.")
     with dl:
-        stem = c.after_name.rsplit(".", 1)[0]
+        stem = file_stem(c.after_name, "files")
         st.download_button("Download comparison", data=lambda: build_compare_csv(c),
                            file_name=f"{stem}_comparison.csv", mime="text/csv", on_click="ignore",
                            width="stretch", key="dl_compare", help="Every compared figure with its SQL, as a CSV.")

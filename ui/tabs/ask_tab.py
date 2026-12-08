@@ -7,7 +7,7 @@ import streamlit as st
 from ai.client import GeminiClient, resolve_api_key, resolve_model
 from ai.nl2sql import AskResult, Starter, ask, example_questions, run_validated, starter_queries
 from core.engine import QueryEngine
-from core.formatting import plural
+from core.formatting import file_stem, plural
 from core.pipeline import Analysis
 from core.settings import ASK_MAX_ROWS, CATEGORY_LABELS_FOR_AI
 from ui.branding import icon
@@ -17,6 +17,11 @@ from ui.state import session_api_key
 
 HISTORY_KEY = "vd_ask_history"
 STARTER_KEY = "vd_starter_pick"
+
+
+def answer_stem(question: str | None) -> str:
+    """File name for a downloaded answer: its question, or a plain fallback for hand-written SQL."""
+    return "veridash_answer" if not question or question == "Your SQL" else file_stem(question, "veridash_answer").lower()
 
 
 def _render_result(res: AskResult, key: str) -> None:
@@ -41,8 +46,10 @@ def _render_result(res: AskResult, key: str) -> None:
         st.dataframe(res.data, hide_index=True, height=min(360, 36 * (len(res.data) + 1) + 2),
                      column_config=number_columns(res.data))
         if not res.data.empty:
+            # Named after the question, so two answers saved to one folder can be told apart.
             st.download_button("Download this answer", data=res.data.round(4).to_csv(index=False).encode("utf-8-sig"),
-                               file_name="veridash_answer.csv", mime="text/csv", icon=":material/download:",
+                               file_name=f"{answer_stem(res.question)}.csv", mime="text/csv",
+                               icon=":material/download:",
                                type="tertiary", on_click="ignore", key=f"dl_ask_{key}")
 
 

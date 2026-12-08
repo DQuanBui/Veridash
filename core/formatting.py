@@ -203,3 +203,19 @@ def human_bytes(n: int) -> str:
             return f"{size:,.0f} {unit}" if unit == "B" else f"{size:,.1f} {unit}"
         size /= 1024
     return f"{size:.1f} GB"  # pragma: no cover
+
+
+MAX_FILE_STEM = 60
+
+
+def file_stem(name: object, fallback: str = "veridash") -> str:
+    """A safe base for a download's file name, built from an upload's name or a question.
+
+    The extension goes; spaces, punctuation and every character a file system might refuse
+    (slashes, colons, quotes, control characters) become single underscores. Letters and digits
+    are kept in any script, so ``doanh thu tháng 3.csv`` gives ``doanh_thu_tháng_3`` instead of
+    losing its accented letters.
+    """
+    text = re.sub(r"\.[A-Za-z0-9]{1,5}$", "", str(name).strip())
+    text = re.sub(r"[^\w-]+", "_", text).strip("_-")
+    return text[:MAX_FILE_STEM].rstrip("_-") or fallback

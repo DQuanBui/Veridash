@@ -15,6 +15,10 @@ versions follow [Semantic Versioning](https://semver.org/).
   given a fix and counted in the score (3 points per column, up to 12).
 
 ### Fixed
+- **Downloads keep the file's real name.** Accented and non-Latin letters in a file name were
+  replaced by underscores, so "doanh thu tháng 3.csv" exported as "doanh_thu_th_ng_3". They are now
+  kept, every download is named the same way, and each answer on Ask your data is named after its
+  question instead of all being "veridash_answer.csv".
 - **An empty column is reported, not just dropped.** A named column with no values at all used to
   disappear from the analysis without a word. A note under the file name now says which columns
   were left out.

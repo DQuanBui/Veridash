@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import re
 from datetime import UTC, datetime
 
 import pandas as pd
 import streamlit as st
 
-from core.formatting import fmt_value, metric_kind, unit_label
+from core.formatting import file_stem, fmt_value, metric_kind, unit_label
 from core.pipeline import Analysis
 from core.profiler import ColType, ColumnProfile
 from core.settings import HEAVY_VISUAL_ROW_LIMIT
@@ -130,7 +129,7 @@ def render(analysis: Analysis) -> None:
         if c.col_type == ColType.DATE and not c.stats.get("has_time")
     }
     st.dataframe(view.head(PREVIEW_ROWS), hide_index=True, height=360, column_config=date_only)
-    stem = re.sub(r"\.[A-Za-z0-9]+$", "", analysis.name) or "data"
+    stem = file_stem(analysis.name, "data")
     left, right, _ = st.columns([1, 1, 1.4], gap="small")
     with left:
         st.download_button(

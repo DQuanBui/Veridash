@@ -13,6 +13,7 @@ from core.formatting import (
     compact,
     currency_kind,
     currency_symbol,
+    file_stem,
     fmt_period,
     fmt_signed_pct,
     fmt_value,
@@ -235,3 +236,36 @@ def test_other_currencies_pass_the_fact_check(kind, sign):
         pack = FactPack(dataset={}, schema=[], facts=[Fact("kpi.metric", "Metric", value, kind, "kpi")])
         claims = check_text(f"The figure is {fmt_value(value, kind)}.", pack)
         assert claims and all(c.verified for c in claims), (value, kind, fmt_value(value, kind))
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("retail_sales.csv", "retail_sales"),
+        ("doanh thu tháng 3.csv", "doanh_thu_tháng_3"),  # accented letters used to become underscores
+        ("données_été.XLSX", "données_été"),
+        ("销售数据.xlsx", "销售数据"),
+        ("Q3 report (final) v2.xlsx", "Q3_report_final_v2"),
+        ("report.final.2024.csv", "report_final_2024"),
+        ("a/b|c:d*e?.csv", "a_b_c_d_e"),  # nothing a file system refuses
+        ("What are the top 5 values of category?", "What_are_the_top_5_values_of_category"),
+        ("....", "veridash"),
+        ("", "veridash"),
+    ],
+)
+def test_file_stem(name, expected):
+    assert file_stem(name) == expected
+
+
+def test_file_stem_is_short_and_takes_a_fallback():
+    assert len(file_stem("x" * 200 + ".csv")) == 60
+    assert not file_stem("a " * 100).endswith("_")
+    assert file_stem("???", "data") == "data"
+
+
+def test_downloaded_answers_are_named_after_their_question():
+    from ui.tabs.ask_tab import answer_stem
+
+    assert answer_stem("Total revenue by region") == "total_revenue_by_region"
+    assert answer_stem("Unusual revenue values") != answer_stem("Total revenue by month")
+    assert answer_stem("Your SQL") == answer_stem(None) == answer_stem("") == "veridash_answer"

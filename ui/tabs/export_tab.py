@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import re
-
 import streamlit as st
 
+from core.formatting import file_stem
 from core.pipeline import Analysis
 from exports.audit import build_audit_csv
 from exports.excel import build_excel
@@ -16,11 +15,6 @@ from ui.components import esc, source_badge_html
 from ui.tabs.insights_tab import current_insights
 
 
-def _stem(name: str) -> str:
-    stem = re.sub(r"\.[A-Za-z0-9]+$", "", name)
-    return re.sub(r"[^A-Za-z0-9_-]+", "_", stem).strip("_") or "veridash"
-
-
 def _export_card(title: str, text: str) -> None:
     st.markdown(f"<p class='vd-chart-title' role='heading' aria-level='3'>{esc(title)}</p><p class='vd-chart-insight'>{esc(text)}</p>",
                 unsafe_allow_html=True)
@@ -29,7 +23,7 @@ def _export_card(title: str, text: str) -> None:
 def render(analysis: Analysis, cache_key: str) -> None:
     """Render the download buttons. Files are generated only when clicked."""
     insights = current_insights(analysis, cache_key)
-    stem = _stem(analysis.name)
+    stem = file_stem(analysis.name)
     st.markdown(
         "<div class='vd-badges'>Exports include the insights currently shown: "
         f"{source_badge_html(insights.source, insights.model)}</div>",
