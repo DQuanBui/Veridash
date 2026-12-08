@@ -50,9 +50,30 @@ COUNTER = "vd_cmp_n"
 @st.cache_data(ttl=CACHE_TTL_S, max_entries=8, show_spinner=False)
 def cached_compare(hash_b: str, hash_a: str, name_b: str, name_a: str, _data_b: bytes, _data_a: bytes) -> Comparison:
     """The comparison of two files, cached by both fingerprints."""
-    before = cached_prepare(hash_b, name_b, None, _data_b)
-    after = cached_prepare(hash_a, name_a, None, _data_a)
-    return compare(before, after, name_b, name_a)
+    prepared = []
+    for side, digest, name, data in (("before", hash_b, name_b, _data_b), ("after", hash_a, name_a, _data_a)):
+        try:
+            prepared.append(cached_prepare(digest, name, None, data))
+        except LoadError as exc:
+            # Say which of the two files it was: the message alone fits either.
+            raise LoadError(f"{name} (the {side} file): {exc}") from exc
+    return compare(prepared[0], prepared[1], name_b, name_a)
+
+
+def reading_notes_html(c: Comparison) -> str:
+    """How each file was read (a skipped title, a total row left out, the sheet used), or an empty string.
+
+    These choices can differ between the two files, and a difference in reading would otherwise
+    look like a difference in the data.
+    """
+    lines = [
+        f"<li><b>{esc(label)}:</b> {esc(' '.join(prepared.loaded.notes))}</li>"
+        for label, prepared in ((f"Before, {c.before_name}", c.before), (f"After, {c.after_name}", c.after))
+        if prepared.loaded.notes
+    ]
+    if not lines:
+        return ""
+    return "<ul class='vd-readnotes' aria-label='How the files were read'>" + "".join(lines) + "</ul>"
 
 
 def _key(side: str) -> str:
@@ -211,6 +232,8 @@ def _results(c: Comparison) -> None:
         )
     with top_r:
         st.button("Compare other files", on_click=_start_over, width="stretch", key="cmp_reset")
+    if notes := reading_notes_html(c):
+        st.markdown(notes, unsafe_allow_html=True)
     st.write("")
     _kpis(c)
     st.write("")
@@ -266,7 +289,7 @@ else:
             result = cached_compare(file_hash(before.data), file_hash(after.data), before.name, after.name,
                                     before.data, after.data)
     except LoadError as exc:
-        callout(str(exc), title="One of the files could not be read", kind="error")
+        callout(str(exc), title="A file could not be read", kind="error")
         st.button("Start over", on_click=_start_over, key="cmp_error_reset")
     else:
         _results(result)

@@ -467,6 +467,11 @@ div[class*="st-key-card_resume"] { padding: 10px 16px; background: var(--vd-tint
 
 /* File bar on Analyze */
 .vd-filebar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+/* Compare: how each of the two files was read, as quiet notes under their names */
+.vd-readnotes { list-style: none; margin: 8px 0 0 0 !important; padding: 0 !important; }
+.vd-readnotes li { margin: 0 0 2px 0 !important; font-size: 13.5px; line-height: 1.5; color: var(--vd-muted);
+  overflow-wrap: anywhere; }
+.vd-readnotes b { color: var(--vd-text); font-weight: 600; }
 /* A file name has no spaces to break at: without this a long one ran past the edge of a phone. */
 .vd-filebar .name { font-weight: 700; font-size: 16px; color: var(--vd-text); min-width: 0; max-width: 100%;
   overflow-wrap: anywhere; }

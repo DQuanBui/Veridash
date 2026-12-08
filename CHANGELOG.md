@@ -12,6 +12,10 @@ versions follow [Semantic Versioning](https://semver.org/).
   given a fix and counted in the score (3 points per column, up to 12).
 
 ### Fixed
+- **Compare says how each file was read, and which one failed.** A skipped title, a Total row left
+  out or the sheet that was opened is now noted under the file names, since a difference in how two
+  files were read could pass for a difference in the data. When a file cannot be read, the message
+  names it instead of saying "one of the files".
 - **Euros, pounds and yen are shown as written.** Amounts such as € 1.250,00 were read correctly but
   then printed with a dollar sign in every KPI, chart axis, insight and export. The symbol in the
   file is now kept, and when a file is clearly in one currency its other money columns use it too.

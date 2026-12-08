@@ -79,6 +79,39 @@ def test_compare_page_with_two_files():
     assert any(m.label == "New" and m.value == "10" for m in at.metric)
 
 
+def test_compare_says_how_each_file_was_read():
+    """A total row in one file and not the other would look like a change in the data."""
+    from ui.state import Source
+
+    rows = "".join(f"r{i % 4},{i},{i * 2.5}\n" for i in range(1, 31))
+    january = f"region,units,revenue\n{rows}".encode()
+    february = f"Sales report,,\n\nregion,units,revenue\n{rows}Total,465,1162.5\n".encode()
+    at = _app().run()
+    at.session_state["vd_cmp_before"] = Source("jan.csv", january, "upload")
+    at.session_state["vd_cmp_after"] = Source("feb.csv", february, "upload")
+    at.switch_page("views/compare.py").run()
+    assert not at.exception, at.exception
+    notes = next(m.value for m in at.markdown if "vd-readnotes" in m.value)
+    assert "<b>After, feb.csv:</b>" in notes and "Before, jan.csv" not in notes  # only the file with something to say
+    assert "Skipped 2 rows above the header" in notes and "Left out the last row" in notes
+    # With both read properly, the two files hold the same 30 rows.
+    rows_card = next(m.value for m in at.markdown if "vd-kpi" in m.value and ">Rows<" in m.value)
+    assert ">30<" in rows_card and "Same as before" in rows_card
+
+
+def test_compare_names_the_file_that_failed():
+    from ui.state import Source
+
+    at = _app().run()
+    at.session_state["vd_cmp_before"] = Source("jan.csv", b"a,b\n1,2\n3,4\n", "upload")
+    at.session_state["vd_cmp_after"] = Source("feb.csv", b"a,b,c\n", "upload")
+    at.switch_page("views/compare.py").run()
+    assert not at.exception, at.exception
+    html = " ".join(m.value for m in at.markdown)
+    assert "A file could not be read" in html
+    assert "feb.csv (the after file): The file has column headers but no data rows." in html
+
+
 def test_compare_example_buttons():
     at = _app().run()
     at.switch_page("views/compare.py").run()
