@@ -5,6 +5,12 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **The health check spots one label spelled two ways.** North and north, or New York with one space
+  and with two, are the same group but were counted as two, splitting its total across two bars with
+  no warning. Category columns with such labels are now listed with the spellings found, explained,
+  given a fix and counted in the score (3 points per column, up to 12).
+
 ### Fixed
 - **Euros, pounds and yen are shown as written.** Amounts such as € 1.250,00 were read correctly but
   then printed with a dollar sign in every KPI, chart axis, insight and export. The symbol in the

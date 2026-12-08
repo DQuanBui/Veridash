@@ -63,7 +63,7 @@ flowchart TD
    booleans. Decimal commas and day-first dates are decided per column. Patterns run on whole columns through
    Arrow, and a long column is judged on a sample first. The result is a *typed* DataFrame that every later
    step queries, plus per-column statistics.
-4. **Health** (`core/health.py`). Five weighted, capped checks produce the score, grade and issues.
+4. **Health** (`core/health.py`). Six weighted, capped checks produce the score, grade and issues.
 5. **Select** (`core/recommender.py`). The primary metric, aggregation (SUM or AVG), date column, grain and
    categories are chosen from priority lists and data shape; sidebar overrides win.
 6. **Compute** (`core/engine.py`, `core/recommender.py`). The typed DataFrame is registered in an in-memory

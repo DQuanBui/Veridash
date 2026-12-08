@@ -13,6 +13,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+import pandas as pd
+
 from core.formatting import plural
 from core.profiler import ColType, Profile
 
@@ -47,6 +49,12 @@ HEALTH_WEIGHTS: dict[str, dict[str, Any]] = {
         "points_per_unit": 3.0,
         "cap": 15,
     },
+    "label_variants": {
+        "label": "Inconsistent labels",
+        "unit": "category columns where a label is spelled more than one way",
+        "points_per_unit": 3.0,
+        "cap": 12,
+    },
 }
 OUTLIER_SHARE_THRESHOLD = 5.0  # percent of a column's values outside 1.5 x IQR
 GRADE_BANDS: list[tuple[int, str]] = [(90, "A"), (80, "B"), (70, "C"), (60, "D"), (0, "F")]
@@ -60,6 +68,8 @@ WHY = {
     "constant_columns": "A column with a single value carries no information for analysis.",
     "outlier_columns": "A few extreme values can dominate averages and stretch chart axes. "
     "Check whether they are errors or real events.",
+    "label_variants": "The same group written two ways, such as North and north, is counted as two groups, "
+    "so its total is split and rankings can change.",
     "id_columns": "Identifier columns are unique per row, so charting them is meaningless.",
 }
 
@@ -77,6 +87,9 @@ FIX = {
     "outlier_columns": "Under Ask your data, the Unusual values question lists these records for the main metric; "
     "for another column, sort it on the Data tab. Correct typos at the source, keep genuine large values and "
     "read the median alongside the average.",
+    "label_variants": "Pick one spelling for each label and use it everywhere. In Excel, TRIM and PROPER tidy "
+    "spacing and capitals, or use Find and Replace; in Power Query, Transform > Format > Trim and Capitalize "
+    "Each Word. Then upload the file again.",
 }
 
 
@@ -149,6 +162,20 @@ def _fmt_cols(items: list[tuple[str, float]], suffix: str = "%") -> str:
     return shown + more
 
 
+def label_variants(series: pd.Series) -> list[list[str]]:
+    """Labels of a category column that are spelled more than one way.
+
+    Two spellings are the same label when they differ only by capital letters or by spacing
+    (``North``, ``north``, ``NORTH`` and ``New  York`` / ``New York``). Returns one list per
+    such label, most frequent spelling first, and the labels with the most rows first.
+    """
+    counts = series.dropna().astype(str).value_counts()
+    groups: dict[str, list[str]] = {}
+    for spelling in counts.index:
+        groups.setdefault(" ".join(spelling.split()).casefold(), []).append(spelling)
+    return [spellings for spellings in groups.values() if len(spellings) > 1]
+
+
 def assess_health(profile: Profile) -> HealthReport:
     """Compute the health score and issues for a profiled dataset."""
     df = profile.df
@@ -163,7 +190,13 @@ def assess_health(profile: Profile) -> HealthReport:
         for c in profile.columns
         if c.col_type == ColType.NUMBER and c.stats.get("outlier_pct", 0) > OUTLIER_SHARE_THRESHOLD
     ]
+    variants = {
+        c.name: found
+        for c in profile.columns
+        if c.col_type == ColType.CATEGORY and (found := label_variants(df[c.name]))
+    }
     measures = {
+        "label_variants": float(len(variants)),
         "missing_cells": 100.0 * missing_cells / total_cells if total_cells else 0.0,
         "duplicate_rows": 100.0 * duplicate_rows / profile.n_rows if profile.n_rows else 0.0,
         "mixed_types": float(len(mixed)),
@@ -241,6 +274,23 @@ def assess_health(profile: Profile) -> HealthReport:
                 WHY["outlier_columns"],
                 "outlier_columns",
                 [c.name for c in outlier_cols],
+            )
+        )
+    if variants:
+        shown = [
+            f"{name}: " + "; ".join(" / ".join(spellings[:3]) for spellings in found[:2])
+            + (f" and {len(found) - 2} more" if len(found) > 2 else "")
+            for name, found in list(variants.items())[:3]
+        ]
+        more = f" Also in {plural(len(variants) - 3, 'more column')}." if len(variants) > 3 else ""
+        issues.append(
+            Issue(
+                _severity(penalty_of["label_variants"]),
+                f"Inconsistent labels in {plural(len(variants), 'column')}",
+                "Spelled more than one way, differing only by capitals or spacing. " + ". ".join(shown) + "." + more,
+                WHY["label_variants"],
+                "label_variants",
+                list(variants),
             )
         )
     ids = profile.names(ColType.ID)

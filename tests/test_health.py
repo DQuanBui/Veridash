@@ -72,3 +72,56 @@ def test_every_actionable_issue_has_a_fix():
     actionable = [i for i in report.issues if i.severity != "info"]
     assert actionable and all(i.fix for i in actionable)
     assert all(i.fix == "" for i in report.issues if i.check == "id_columns")
+
+
+@pytest.mark.parametrize(
+    ("values", "expected"),
+    [
+        (["North", "north", "NORTH", "South"], [["North", "north", "NORTH"]]),
+        (["New York", "New  York", "Paris"], [["New York", "New  York"]]),
+        (["Straße", "STRASSE", "Rome"], [["Straße", "STRASSE"]]),  # casefold, not lower
+        (["North", "South", "East"], []),
+        (["A-1", "A 1", "A1"], []),  # punctuation is not spacing: these may be different codes
+    ],
+)
+def test_label_variants(values, expected):
+    from core.health import label_variants
+
+    assert label_variants(pd.Series(values)) == expected
+
+
+def test_label_variants_lists_the_commonest_spelling_first():
+    from core.health import label_variants
+
+    series = pd.Series(["north"] * 5 + ["North"] * 20 + ["east"] * 2 + ["East"] * 1 + ["West"] * 9)
+    assert label_variants(series) == [["North", "north"], ["east", "East"]]
+
+
+def test_inconsistent_labels_are_flagged_and_scored():
+    """ "North" and "north" are one region counted as two; nothing reported that before."""
+    df = pd.DataFrame({
+        "region": ["North", "north", "South", "South", "East", "East"] * 10,
+        "channel": ["Web", "web", "App", "app", "Store", "store"] * 10,
+        "product": ["Lamp", "Desk", "Chair"] * 20,
+        "sales": np.arange(60, dtype=float),
+    })
+    report = _health(df)
+    check = next(c for c in report.checks if c.key == "label_variants")
+    assert check.measure == 2 and check.penalty == pytest.approx(6.0)
+    assert report.score == 94
+    issue = next(i for i in report.issues if i.check == "label_variants")
+    assert issue.title == "Inconsistent labels in 2 columns" and issue.severity == "medium"
+    assert "region: North / north" in issue.detail and "channel: Web / web; App / app and 1 more" in issue.detail
+    assert issue.columns == ["region", "channel"]
+    assert "TRIM and PROPER" in issue.fix
+
+
+def test_label_check_ignores_text_ids_and_clean_categories():
+    df = pd.DataFrame({
+        "note": [f"Customer said hello {i} times and then left without buying anything" for i in range(60)],
+        "code": [f"AB{i:03d}" for i in range(30)] + [f"ab{i:03d}" for i in range(30)],  # an ID column
+        "region": ["North", "South", "East"] * 20,
+    })
+    report = _health(df)
+    assert next(c for c in report.checks if c.key == "label_variants").measure == 0
+    assert not any(i.check == "label_variants" for i in report.issues)
